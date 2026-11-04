@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Le mie finanze</title>
+<meta name="theme-color" content="#f1f4f1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanze">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+:root{
+  box-sizing:border-box;
+  --bg:#f1f4f1; --card:#ffffff; --ink:#14211c; --muted:#66756e; --line:#d6ddd9; --accent:#1f6f5b; --accent-ink:#ffffff;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#101715; --card:#18221f; --ink:#e8efec; --muted:#93a39b; --line:#2b3934; --accent:#5cc4a6; --accent-ink:#0c1513;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#101715; --card:#18221f; --ink:#e8efec; --muted:#93a39b; --line:#2b3934; --accent:#5cc4a6; --accent-ink:#0c1513;
+  color-scheme:dark;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;font-size:17px;line-height:1.4;-webkit-text-size-adjust:100%}
+main{max-width:480px;margin:0 auto;padding:20px 18px 40px}
+h1{font-size:15px;font-weight:600;color:var(--muted);margin:8px 0 2px}
+.total{font-size:44px;font-weight:700;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;margin:0}
+.when{font-size:13px;color:var(--muted);margin:2px 0 22px;min-height:18px}
+.list{background:var(--card);border-radius:14px;border:1px solid var(--line);overflow:hidden}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row label{font-weight:600;flex:1}
+.field{display:flex;align-items:center;gap:6px}
+.field input{width:130px;text-align:right;font:inherit;font-variant-numeric:tabular-nums;color:var(--ink);background:transparent;border:0;border-bottom:1.5px solid var(--line);padding:6px 2px;border-radius:0}
+.field input:focus{outline:none;border-bottom-color:var(--accent)}
+.field span{color:var(--muted)}
+.backup{margin-top:28px}
+.backup h2{font-size:15px;font-weight:600;margin:0 0 4px}
+.backup p{font-size:14px;color:var(--muted);margin:0 0 12px}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+button{font:inherit;font-weight:600;padding:12px 16px;border-radius:12px;border:1.5px solid var(--accent);background:transparent;color:var(--accent);min-height:44px}
+button.main{background:var(--accent);color:var(--accent-ink)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+textarea{display:none;width:100%;margin-top:12px;min-height:110px;font:13px/1.4 ui-monospace,Menlo,monospace;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+.msg{font-size:14px;margin-top:10px;min-height:20px;color:var(--accent)}
+#tabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px}
+#tabs button{flex:none;padding:6px 12px;min-height:36px;border-color:var(--line);color:var(--muted);font-size:15px}
+#tabs button[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.form{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}
+.form input,.form select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:40px;width:100%}
+.grow{flex:1;min-width:0}
+.grow small{display:block;color:var(--muted);font-size:13px}
+.num{font-variant-numeric:tabular-nums;font-weight:600}
+button.sm{padding:4px 10px;min-height:32px;font-size:14px}
+.empty{color:var(--muted)}
+.row.col{flex-direction:column;align-items:stretch;gap:6px}
+.line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+.bar i.over{background:#c2410c}
+.chart{margin:0 0 16px}
+.chart svg{width:100%;height:auto;display:block;max-width:360px;margin:0 auto}
+.leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-top:10px}
+.leg span{display:inline-flex;align-items:center;gap:6px}
+.leg i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.lab{font-size:14px;color:var(--muted);margin-top:2px}
+.tw{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.pa{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.pa th,.pa td{padding:4px 6px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+.pa th:first-child,.pa td:first-child{text-align:left}
+.pa th{font-weight:600;color:var(--muted)}
+.pa tr.pag td{color:var(--muted);opacity:.65}
+.pa tr.next td{font-weight:700;background:rgba(31,138,112,.16)}
+.pa tr:last-child td{border-bottom:0}
+details.nuovo{margin:12px 0 0}
+details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:pointer}
+.row[data-open]{cursor:pointer}
+.pa tr.ext td{text-align:left;color:var(--accent);font-weight:600;background:rgba(31,138,112,.08)}
+</style>
+</head>
+<body>
+<main>
+  <nav id="tabs"></nav>
+<div class="view" id="v-saldi">
+  <h1>Totale dei miei soldi</h1>
+  <p class="total" id="total">0,00 €</p>
+  <p class="when" id="when"></p>
+
+  <div class="list" id="list"></div>
+  <div class="form" style="margin-top:16px"><input id="aNome" placeholder="Nuovo conto (es. Contanti)" autocomplete="off"><input id="aImp" inputmode="decimal" placeholder="Saldo attuale in euro"><button class="main" id="aAdd">Aggiungi conto</button></div>
+
+  <section class="backup">
+    <h2>Copia di sicurezza</h2>
+    <p>I dati restano solo su questo iPhone. Ogni tanto copia il backup e incollalo in un posto sicuro, per esempio in Note.</p>
+    <div class="btns">
+      <button class="main" id="copy">Copia backup</button>
+      <button id="restore">Ripristina da backup</button>
+    </div>
+    <textarea id="box" aria-label="Testo del backup" placeholder="Incolla qui il backup, poi tocca Applica backup"></textarea>
+    <div class="btns" id="applyRow" style="display:none;margin-top:10px"><button class="main" id="apply">Applica backup</button></div>
+    <div class="msg" id="msg" role="status"></div>
+  </section>
+</div>
+
+<div class="view" id="v-crediti" style="display:none">
+  <h1>Quanto mi devono</h1><p class="total" id="cTot">0,00 €</p>
+  <div class="form"><input id="cNome" placeholder="Chi ti deve i soldi" autocomplete="off"><input id="cImp" inputmode="decimal" placeholder="Importo in euro"><button class="main" id="cAdd">Aggiungi credito</button></div>
+  <div class="list" id="cList"></div>
+</div>
+
+<div class="view" id="v-prestiti" style="display:none">
+  <h1>Cose che ho prestato</h1>
+  <div class="form"><input id="pNome" placeholder="A chi" autocomplete="off"><input id="pCosa" placeholder="Cosa (es. 2 paia di scarpe)" autocomplete="off"><button class="main" id="pAdd">Aggiungi prestito</button></div>
+  <div class="list" id="pList"></div>
+</div>
+
+<div class="view" id="v-budget" style="display:none">
+  <h1 id="bTit">Budget</h1><p class="total" id="bTot">0,00 €</p><p class="when" id="bSub"></p>
+  <div id="bPie" class="chart"></div>
+  <div class="list" id="bList"></div>
+  <div class="form" style="margin-top:16px"><input id="bNome" placeholder="Nuova categoria (es. Casa)" autocomplete="off"><input id="bLim" inputmode="decimal" placeholder="Limite mensile in euro (facoltativo)"><button class="main" id="bAdd">Aggiungi categoria</button></div>
+</div>
+
+<div class="view" id="v-spese" style="display:none">
+  <h1>Nuova spesa</h1>
+  <div class="form"><input id="sImp" inputmode="decimal" placeholder="Importo in euro"><label class="lab" for="sCat">Categoria</label><select id="sCat"></select><label class="lab" for="sConto">Pagato con</label><select id="sConto"></select><input id="sNota" placeholder="Nota (facoltativa)" autocomplete="off"><button class="main" id="sAdd">Aggiungi spesa</button></div>
+  <h1>Spese di questo mese</h1>
+  <div class="list" id="sList"></div>
+</div>
+<div class="view" id="v-andamento" style="display:none">
+  <h1>Spese mese per mese</h1>
+  <p class="when" id="gRange" style="margin:2px 0 8px"></p>
+  <div class="btns" style="margin:0 0 12px"><button class="sm" id="gPrev">‹ Mese prima</button><button class="sm" id="gNext">Mese dopo ›</button></div>
+  <div id="gChart" class="chart"></div>
+  <div class="list" id="gList"></div>
+</div>
+<div class="view" id="v-debiti" style="display:none">
+  <div id="dMain">
+    <h1>Totale dei miei debiti</h1><p class="total" id="dTot">0,00 €</p><p class="when" id="dSub"></p>
+    <h1>Finanziamenti e mutui</h1>
+    <div class="list" id="fList"></div>
+    <details class="nuovo" id="fNew"><summary>Aggiungi finanziamento o mutuo</summary>
+      <div class="form">
+        <input id="fTipo" list="tipiFin" placeholder="Tipo (scrivi quello che vuoi, es. Mutuo casa)" autocomplete="off"><datalist id="tipiFin"><option value="Mutuo casa"><option value="Finanziamento auto"><option value="Prestito personale"></datalist>
+        <input id="fNome" placeholder="Nome (facoltativo)" autocomplete="off">
+        <input id="fCap" inputmode="decimal" placeholder="Importo finanziato in euro">
+        <input id="fTasso" inputmode="decimal" placeholder="Tasso annuo in % (es. 3,2)">
+        <label class="lab" for="fFisso">Tipo di tasso</label><select id="fFisso"><option value="1">Fisso</option><option value="0">Variabile</option></select>
+        <input id="fMesi" inputmode="numeric" placeholder="Durata in mesi (es. 240 = 20 anni)">
+        <label class="lab" for="fData">Data della prima rata</label><input id="fData" type="date">
+        <input id="fBene" inputmode="decimal" placeholder="Valore del bene in euro (facoltativo)">
+        <details class="nuovo" style="margin:0"><summary>Costi e condizioni facoltativi</summary><div class="form" style="margin-top:8px"><input id="fIstr" inputmode="decimal" placeholder="Spese di istruttoria in euro"><input id="fAss" inputmode="decimal" placeholder="Assicurazione a rata in euro"><input id="fComm" inputmode="decimal" placeholder="Commissione di incasso a rata in euro"><input id="fPre" inputmode="numeric" placeholder="Preammortamento in mesi (solo interessi)"></div></details>
+        <button class="main" id="fAdd">Aggiungi finanziamento</button>
+      </div>
+    </details>
+    <h1 style="margin-top:20px">Debiti con persone</h1>
+    <div class="form"><input id="dNome" placeholder="A chi devi i soldi" autocomplete="off"><input id="dImp" inputmode="decimal" placeholder="Importo in euro"><button class="main" id="dAdd">Aggiungi debito</button></div>
+    <div class="list" id="dList"></div>
+  </div>
+  <div id="dDet" style="display:none"></div>
+</div>
+
+<div class="view" id="v-patrimonio" style="display:none">
+  <h1>Il mio patrimonio netto</h1><p class="total" id="pnTot">0,00 €</p><p class="when" id="pnSub"></p>
+  <h1>Quello che ho</h1><div class="list" id="pnAtt"></div>
+  <h1 style="margin-top:20px">Quello che devo</h1><div class="list" id="pnPas"></div>
+  <p class="when" style="margin-top:12px">Gli oggetti prestati non sono contati perché non hanno un importo.</p>
+</div>
+</main>
+
+<script>
+(function(){
+  var KEY = "finanze:saldi";
+  var CONTI0 = ["CCB", "PayPal", "Revolut", "Trade Republic"];
+  var state = { saldi: {}, aggiornato: null };
+
+  function load(){
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) { var s = JSON.parse(raw); if (s && s.saldi) state = s; }
+    } catch (e) {}
+  }
+  function save(){
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  function parse(v){
+    v = String(v).replace(/\s|€/g, "");
+    if (v.indexOf(",") > -1) v = v.replace(/\./g, "").replace(",", ".");
+    var n = parseFloat(v);
+    return isNaN(n) ? 0 : n;
+  }
+  function fmt(n){
+    return n.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+  }
+  function render(){
+    var tot = 0;
+    state.conti.forEach(function(c){ tot += Number(state.saldi[c] || 0); });
+    document.getElementById("total").textContent = fmt(tot);
+    document.getElementById("when").textContent = state.aggiornato
+      ? "Ultimo aggiornamento: " + new Date(state.aggiornato).toLocaleString("it-IT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })
+      : "Scrivi il saldo di ogni conto qui sotto.";
+  }
+  function build(){
+    var list = document.getElementById("list");
+    list.innerHTML = "";
+    state.conti.forEach(function(c, i){
+      var row = document.createElement("div");
+      row.className = "row";
+      var id = "c" + i;
+      var val = state.saldi[c];
+      row.innerHTML = '<label for="' + id + '">' + c + '</label><div class="field"><input id="' + id + '" inputmode="decimal" autocomplete="off" placeholder="0,00"><span>€</span></div>';
+      var input = row.querySelector("input");
+      if (val !== undefined && val !== 0) input.value = String(val).replace(".", ",");
+      input.addEventListener("input", function(){
+        state.saldi[c] = parse(input.value);
+        state.aggiornato = new Date().toISOString();
+        save(); render();
+      });
+      list.appendChild(row);
+    });
+  }
+
+  var box = document.getElementById("box");
+  var msg = document.getElementById("msg");
+  var applyRow = document.getElementById("applyRow");
+
+  document.getElementById("copy").addEventListener("click", function(){
+    var text = JSON.stringify(state);
+    box.style.display = "block";
+    applyRow.style.display = "none";
+    box.value = text;
+    box.focus(); box.select();
+    var done = function(){ msg.textContent = "Backup copiato. Incollalo in Note."; };
+    var fail = function(){ msg.textContent = "Tieni premuto sul testo, scegli Copia, poi incollalo in Note."; };
+    try { navigator.clipboard.writeText(text).then(done, fail); } catch (e) { fail(); }
+  });
+
+  document.getElementById("restore").addEventListener("click", function(){
+    box.style.display = "block";
+    applyRow.style.display = "flex";
+    box.value = "";
+    box.focus();
+    msg.textContent = "Incolla il backup nel riquadro e tocca Applica backup.";
+  });
+
+  document.getElementById("apply").addEventListener("click", function(){
+    try {
+      var s = JSON.parse(box.value);
+      if (!s || typeof s.saldi !== "object") throw new Error("x");
+      state = s; state.aggiornato = s.aggiornato || null;
+      save(); ensure(); build(); render(); refreshAll();
+      box.style.display = "none"; applyRow.style.display = "none";
+      msg.textContent = "Backup ripristinato.";
+    } catch (e) {
+      msg.textContent = "Il testo incollato non è un backup valido. Controlla di averlo copiato tutto.";
+    }
+  });
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function oggi(){ var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function ensure(){
+    state.crediti = state.crediti || []; state.prestiti = state.prestiti || []; state.spese = state.spese || [];
+    state.finanz = state.finanz || []; state.debiti = state.debiti || [];
+    if (!state.categorie) state.categorie = [{n:"Spesa",l:0},{n:"Trasporti",l:0},{n:"Svago",l:0},{n:"Altro",l:0}];
+    if (!state.conti) state.conti = CONTI0.slice();
+  }
+  function vuoto(t){ return '<div class="row"><span class="empty">' + t + '</span></div>'; }
+  function wireDel(listId, key){
+    $(listId).addEventListener("click", function(e){
+      var id = e.target.getAttribute("data-del"); if (!id) return;
+      if (key === "spese") { state.spese.forEach(function(x){ if (x.id === id && x.conto) state.saldi[x.conto] = r2((state.saldi[x.conto] || 0) + x.imp); }); }
+      state[key] = state[key].filter(function(x){ return x.id !== id; });
+      save(); refreshAll();
+    });
+  }
+  function renderCrediti(){
+    var t = 0, h = "";
+    state.crediti.forEach(function(c){ t += c.imp; h += '<div class="row"><div class="grow"><b>' + esc(c.nome) + '</b></div><span class="num">' + fmt(c.imp) + '</span><button class="sm" data-del="' + c.id + '">Incassato</button></div>'; });
+    $("cTot").textContent = fmt(t);
+    $("cList").innerHTML = h || vuoto("Nessun credito. Aggiungi chi ti deve dei soldi.");
+  }
+  function renderPrestiti(){
+    var h = "";
+    state.prestiti.forEach(function(p){ h += '<div class="row"><div class="grow"><b>' + esc(p.cosa) + '</b><small>a ' + esc(p.nome) + '</small></div><button class="sm" data-del="' + p.id + '">Restituito</button></div>'; });
+    $("pList").innerHTML = h || vuoto("Nessun prestito. Aggiungi cosa hai prestato e a chi.");
+  }
+  function renderSpese(){
+    var sel = $("sCat"), cur = sel.value, m = oggi().slice(0, 7), h = "";
+    sel.innerHTML = state.categorie.map(function(c){ return "<option>" + esc(c.n) + "</option>"; }).join("");
+    if (cur) sel.value = cur;
+    var sc = $("sConto"), cc = sc.value;
+    sc.innerHTML = state.conti.map(function(c){ return "<option>" + esc(c) + "</option>"; }).join("");
+    sc.value = cc || (state.conti.indexOf("Revolut") > -1 ? "Revolut" : state.conti[0]);
+    state.spese.filter(function(s){ return s.d.slice(0, 7) === m; }).sort(function(a, b){ return a.d < b.d ? 1 : -1; }).forEach(function(s){
+      h += '<div class="row"><div class="grow"><b>' + esc(s.nota || s.cat) + '</b><small>' + esc(s.cat) + ', ' + s.d.slice(8, 10) + '/' + s.d.slice(5, 7) + (s.conto ? ', ' + esc(s.conto) : '') + '</small></div><span class="num">' + fmt(s.imp) + '</span><button class="sm" data-del="' + s.id + '">Elimina</button></div>';
+    });
+    $("sList").innerHTML = h || vuoto("Nessuna spesa questo mese.");
+  }
+  function renderBudget(){
+    var m = oggi().slice(0, 7), spent = {}, tot = 0, lim = 0, h = "";
+    state.spese.forEach(function(s){ if (s.d.slice(0, 7) === m) { spent[s.cat] = (spent[s.cat] || 0) + s.imp; tot += s.imp; } });
+    state.categorie.forEach(function(c, i){
+      lim += c.l; var sp = spent[c.n] || 0, pct = c.l > 0 ? Math.min(100, sp / c.l * 100) : 0;
+      h += '<div class="row col"><div class="line"><b class="grow">' + esc(c.n) + '</b><span class="num">' + fmt(sp) + '</span></div>' +
+        '<div class="bar"><i class="' + (c.l > 0 && sp > c.l ? "over" : "") + '" style="width:' + pct + '%"></i></div>' +
+        '<div class="line"><div class="field"><span>Limite</span><input data-lim="' + i + '" inputmode="decimal" placeholder="0,00" value="' + (c.l ? String(c.l).replace(".", ",") : "") + '"><span>€</span></div><button class="sm" data-cat="' + i + '">Togli</button></div></div>';
+    });
+    $("bList").innerHTML = h || vuoto("Nessuna categoria. Aggiungine una qui sotto.");
+    renderTorta(spent, tot);
+    $("bTit").textContent ="Budget di " + new Date().toLocaleString("it-IT", { month: "long" });
+    $("bTot").textContent = fmt(tot);
+    $("bSub").textContent = lim > 0 ? (tot <= lim ? "speso su " + fmt(lim) + " di limiti. Ti restano " + fmt(lim - tot) + "." : "Hai superato i limiti di " + fmt(tot - lim) + ".") : "Imposta un limite per ogni categoria.";
+  }
+  function refreshAll(){ build(); render(); renderCrediti(); renderPrestiti(); renderSpese(); renderBudget(); renderAndamento(); renderDebiti(); renderPatrimonio(); }
+  window.refreshAll = refreshAll;
+
+  wireDel("cList", "crediti"); wireDel("pList", "prestiti"); wireDel("sList", "spese");
+  $("cAdd").addEventListener("click", function(){
+    var n = $("cNome").value.trim(), v = parse($("cImp").value);
+    if (!n) { $("cNome").focus(); return; } if (!v) { $("cImp").focus(); return; }
+    state.crediti.push({ id: uid(), nome: n, imp: v }); $("cNome").value = ""; $("cImp").value = ""; save(); refreshAll();
+  });
+  $("pAdd").addEventListener("click", function(){
+    var n = $("pNome").value.trim(), c = $("pCosa").value.trim();
+    if (!n) { $("pNome").focus(); return; } if (!c) { $("pCosa").focus(); return; }
+    state.prestiti.push({ id: uid(), nome: n, cosa: c }); $("pNome").value = ""; $("pCosa").value = ""; save(); refreshAll();
+  });
+  $("sAdd").addEventListener("click", function(){
+    var v = parse($("sImp").value), cat = $("sCat").value;
+    if (!v) { $("sImp").focus(); return; } if (!cat) return;
+    var conto = $("sConto").value;
+    state.spese.push({ id: uid(), imp: v, cat: cat, nota: $("sNota").value.trim(), d: oggi(), conto: conto });
+    if (conto) { state.saldi[conto] = r2((state.saldi[conto] || 0) - v); state.aggiornato = new Date().toISOString(); } $("sImp").value = ""; $("sNota").value = ""; save(); refreshAll();
+  });
+  $("bAdd").addEventListener("click", function(){
+    var n = $("bNome").value.trim();
+    if (!n) { $("bNome").focus(); return; }
+    state.categorie.push({ n: n, l: parse($("bLim").value) }); $("bNome").value = ""; $("bLim").value = ""; save(); refreshAll();
+  });
+  $("bList").addEventListener("change", function(e){
+    var i = e.target.getAttribute("data-lim"); if (i === null) return;
+    state.categorie[i].l = parse(e.target.value); save(); renderBudget();
+  });
+  $("bList").addEventListener("click", function(e){
+    var i = e.target.getAttribute("data-cat"); if (i === null) return;
+    state.categorie.splice(i, 1); save(); refreshAll();
+  });
+
+  var VISTE = ["spese", "saldi", "budget", "andamento", "crediti", "prestiti", "debiti", "patrimonio"], NOMI = { spese: "Spese", saldi: "Saldi", budget: "Budget", andamento: "Andamento", crediti: "Crediti", prestiti: "Prestiti", debiti: "Debiti", patrimonio: "Patrimonio" };
+  function mostra(v){
+    VISTE.forEach(function(x){ $("v-" + x).style.display = x === v ? "block" : "none"; $("t-" + x).setAttribute("aria-current", x === v ? "page" : "false"); });
+    window.scrollTo(0, 0);
+  }
+  function initTabs(){
+    VISTE.forEach(function(v){
+      var b = document.createElement("button"); b.id = "t-" + v; b.textContent = NOMI[v];
+      b.addEventListener("click", function(){ if (v === "debiti") nascondiDett(); refreshAll(); mostra(v); });
+      $("tabs").appendChild(b);
+    });
+    mostra("spese");
+  }
+
+  function r2(x){ return Math.round(x * 100) / 100; }
+  var COL = ["#1f8a70", "#3b6fd4", "#d49a1a", "#c2456b", "#7a5cc2", "#6b7a74", "#0e9fb5", "#a8742a"];
+  function mesiUltimi(n, off){ var o = [], d = new Date(); for (var i = n - 1; i >= 0; i--){ var x = new Date(d.getFullYear(), d.getMonth() - i - (off || 0), 1); o.push(x.getFullYear() + "-" + ("0" + (x.getMonth() + 1)).slice(-2)); } return o; }
+  function nomeMese(k, lungo){ var x = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1); return x.toLocaleString("it-IT", lungo ? { month: "long", year: "numeric" } : { month: "short" }); }
+  function tuttiCat(){ var l = state.categorie.map(function(c){ return c.n; }); state.spese.forEach(function(s){ if (l.indexOf(s.cat) < 0) l.push(s.cat); }); return l; }
+  function colore(cat){ var i = tuttiCat().indexOf(cat); return COL[(i < 0 ? 0 : i) % COL.length]; }
+
+  function renderTorta(spent, tot){
+    var el = $("bPie"), cats = Object.keys(spent).filter(function(k){ return spent[k] > 0; });
+    if (!tot || !cats.length) { el.innerHTML = ""; return; }
+    var a0 = -Math.PI / 2, svg = '<svg viewBox="0 0 200 200" role="img" aria-label="Spese del mese per categoria" style="max-width:220px">', leg = '<div class="leg">';
+    cats.forEach(function(k){
+      var f = spent[k] / tot, a1 = a0 + f * 2 * Math.PI, col = colore(k);
+      if (f >= 0.9999) svg += '<circle cx="100" cy="100" r="90" fill="' + col + '"/>';
+      else svg += '<path d="M100 100 L' + (100 + 90 * Math.cos(a0)).toFixed(2) + ' ' + (100 + 90 * Math.sin(a0)).toFixed(2) + ' A90 90 0 ' + (f > 0.5 ? 1 : 0) + ' 1 ' + (100 + 90 * Math.cos(a1)).toFixed(2) + ' ' + (100 + 90 * Math.sin(a1)).toFixed(2) + ' Z" fill="' + col + '" stroke="var(--bg)" stroke-width="2"/>';
+      leg += '<span><i style="background:' + col + '"></i>' + esc(k) + ' ' + Math.round(f * 100) + '%</span>';
+      a0 = a1;
+    });
+    el.innerHTML = svg + '</svg>' + leg + '</div>';
+  }
+
+  function renderAndamento(){
+    var mesi = mesiUltimi(12, offAnd), cats = tuttiCat(), dati = {}, max = 0, tot = mesi.map(function(){ return 0; });
+    cats.forEach(function(c){ dati[c] = mesi.map(function(){ return 0; }); });
+    state.spese.forEach(function(s){ var i = mesi.indexOf(s.d.slice(0, 7)); if (i < 0) return; dati[s.cat][i] += s.imp; tot[i] += s.imp; });
+    cats.forEach(function(c){ dati[c].forEach(function(v){ if (v > max) max = v; }); });
+    var g = $("gChart"), l = $("gList");
+    $("gRange").textContent = nomeMese(mesi[0], true) + " - " + nomeMese(mesi[11], true);
+    $("gNext").style.display = offAnd > 0 ? "" : "none";
+    if (!max) { g.innerHTML = '<p class="empty">Nessuna spesa in questi 12 mesi.</p>'; l.innerHTML = ""; return; }
+    function px(i){ return 48 + i * 260 / 11; }
+    function py(v){ return 150 - v / max * 136; }
+    var svg = '<svg viewBox="0 0 320 180" role="img" aria-label="Spese per categoria mese per mese">';
+    svg += '<line x1="48" y1="150" x2="308" y2="150" stroke="var(--line)"/><line x1="48" y1="14" x2="308" y2="14" stroke="var(--line)" stroke-dasharray="3 3"/>';
+    svg += '<text x="44" y="18" text-anchor="end" font-size="10" style="fill:var(--muted)">' + Math.round(max) + ' €</text><text x="44" y="153" text-anchor="end" font-size="10" style="fill:var(--muted)">0</text>';
+    mesi.forEach(function(k, i){ svg += '<text x="' + px(i) + '" y="168" text-anchor="middle" font-size="10" style="fill:var(--muted)">' + nomeMese(k) + '</text>'; });
+    var leg = '<div class="leg">';
+    cats.forEach(function(c){
+      var s = dati[c].reduce(function(a, b){ return a + b; }, 0); if (!s) return;
+      var col = colore(c), pts = dati[c].map(function(v, i){ return px(i).toFixed(1) + ',' + py(v).toFixed(1); }).join(' ');
+      svg += '<polyline points="' + pts + '" fill="none" stroke="' + col + '" stroke-width="1.5" stroke-linejoin="round"/>';
+      dati[c].forEach(function(v, i){ svg += '<circle cx="' + px(i).toFixed(1) + '" cy="' + py(v).toFixed(1) + '" r="2" fill="' + col + '"/>'; });
+      leg += '<span><i style="background:' + col + '"></i>' + esc(c) + ' ' + fmt(s) + '</span>';
+    });
+    g.innerHTML = svg + '</svg>' + leg + '</div>';
+    var h = "";
+    for (var i = mesi.length - 1; i >= 0; i--){
+      if (!tot[i]) continue;
+      var det = cats.filter(function(c){ return dati[c][i] > 0; }).map(function(c){ return esc(c) + ' ' + fmt(dati[c][i]); }).join(', ');
+      h += '<div class="row"><div class="grow"><b style="text-transform:capitalize">' + nomeMese(mesi[i], true) + '</b><small>' + det + '</small></div><span class="num">' + fmt(tot[i]) + '</span></div>';
+    }
+    l.innerHTML = h;
+  }
+
+  $("aAdd").addEventListener("click", function(){
+    var n = $("aNome").value.trim();
+    if (!n) { $("aNome").focus(); return; }
+    if (state.conti.indexOf(n) < 0) state.conti.push(n);
+    state.saldi[n] = parse($("aImp").value); state.aggiornato = new Date().toISOString();
+    $("aNome").value = ""; $("aImp").value = ""; save(); refreshAll();
+  });
+
+  var offAnd = 0, aperto = null, delArm = false;
+  $("gPrev").addEventListener("click", function(){ offAnd++; renderAndamento(); });
+  $("gNext").addEventListener("click", function(){ offAnd = Math.max(0, offAnd - 1); renderAndamento(); });
+
+  function fn(n){ return n.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function riga(a, b){ return '<div class="row"><span>' + a + '</span><span class="num">' + b + '</span></div>'; }
+  function cmpDa(a, b){ return a.da < b.da ? -1 : (a.da > b.da ? 1 : 0); }
+  function pmt(C, i, n){ return i === 0 ? C / n : C * i / (1 - Math.pow(1 + i, -n)); }
+  function addMesi(d, k){
+    var y = +d.slice(0, 4), m = +d.slice(5, 7) - 1 + k, g = +d.slice(8, 10);
+    y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+    var ult = new Date(y, m + 1, 0).getDate();
+    return y + "-" + ("0" + (m + 1)).slice(-2) + "-" + ("0" + Math.min(g, ult)).slice(-2);
+  }
+
+  /* Ammortamento francese: rata costante, interessi sul debito residuo.
+     Con il preammortamento, nei primi mesi si pagano solo gli interessi. */
+  function spRata(l){ return r2((l.ass || 0) + (l.comm || 0)); }
+  function nper(res, i, rata){
+    if (i === 0) return res / rata;
+    var x = 1 - res * i / rata;
+    return x > 0 ? -Math.log(x) / Math.log(1 + i) : null;
+  }
+  function piano(l){
+    var righe = [], res = l.cap, t = l.tasso, pre = l.pre || 0, rem = l.mesi, rata = 0, vi = 0, ei = 0, sp = spRata(l);
+    var vs = (l.vars || []).slice().sort(cmpDa), es = (l.estinz || []).slice().sort(cmpDa);
+    for (var k = 0; res > 0 && k < 1200; k++){
+      var data = addMesi(l.inizio, k), ym = data.slice(0, 7), ric = (k === pre);
+      while (vi < vs.length && vs[vi].da <= ym) { t = vs[vi].tasso; vi++; if (k >= pre) ric = true; }
+      var i = t / 1200, inte = r2(res * i), cap = 0, r = inte;
+      if (k >= pre) {
+        if (ric) rata = r2(pmt(res, i, rem));
+        cap = r2(rata - inte); r = rata;
+        if (rem <= 1 || cap > res) { cap = res; r = r2(cap + inte); }
+        rem--;
+      }
+      res = r2(res - cap);
+      var extra = 0, pen = 0;
+      while (ei < es.length && es[ei].da <= ym) {
+        var e = es[ei]; ei++;
+        if (res <= 0) continue;
+        var x = (!e.imp || e.imp >= res) ? res : e.imp;
+        extra = r2(extra + x); pen = r2(pen + x * (e.pen || 0) / 100); res = r2(res - x);
+        if (res > 0 && k >= pre) {
+          if (e.modo === "rata") { rata = r2(pmt(res, i, Math.max(rem, 1))); }
+          else { var np = nper(res, i, rata); if (np) rem = Math.max(1, Math.ceil(np - 1e-9)); }
+        }
+      }
+      righe.push({ n: k + 1, data: data, rata: r, cap: cap, int: inte, sp: sp, res: res, t: t, extra: extra, pen: pen });
+    }
+    return righe;
+  }
+  function riepilogo(l){
+    var p = piano(l), oggiS = oggi(), pagate = 0, intTot = 0, intPag = 0, spTot = 0, penTot = 0;
+    p.forEach(function(r){ intTot += r.int; spTot += r.sp; penTot += r.pen; if (r.data <= oggiS) { pagate++; intPag += r.int; } });
+    var pross = pagate < p.length ? p[pagate] : null, rif = pross || p[p.length - 1];
+    return { p: p, pagate: pagate, res: pagate ? p[pagate - 1].res : l.cap, intTot: r2(intTot), intPag: r2(intPag), rata: rif.rata, t: rif.t, fine: p[p.length - 1].data, spTot: r2(spTot), penTot: r2(penTot), costo: r2(intTot + spTot + penTot + (l.istr || 0)) };
+  }
+  /* TAEG stimato e interessi risparmiati: calcolati sul piano senza estinzioni anticipate. */
+  function extraInfo(l, r){
+    var p0 = piano(Object.assign({}, l, { estinz: [] })), net = l.cap - (l.istr || 0), sp = spRata(l), int0 = 0, taegV = null;
+    p0.forEach(function(x){ int0 += x.int; });
+    if (net > 0) {
+      var lo = -0.5, hi = 1;
+      for (var j = 0; j < 100; j++){
+        var mid = (lo + hi) / 2, v = 0;
+        for (var k = 0; k < p0.length; k++) v += (p0[k].rata + sp) / Math.pow(1 + mid, k + 1);
+        if (net - v > 0) hi = mid; else lo = mid;
+      }
+      taegV = (Math.pow(1 + lo, 12) - 1) * 100;
+    }
+    return { taeg: taegV, risp: r2(int0 - r.intTot) };
+  }
+
+  function renderDebiti(){
+    var tot = 0, tp = 0, h = "", hp = "";
+    state.finanz.forEach(function(l){
+      var r = riepilogo(l); tot += r.res;
+      h += '<div class="row" data-open="' + l.id + '"><div class="grow"><b>' + esc(l.nome) + '</b><small>Rata ' + fmt(r2(r.rata + spRata(l))) + ', residuo ' + fmt(r.res) + '</small></div><span class="num">›</span></div>';
+    });
+    state.debiti.forEach(function(d){
+      tot += d.imp; tp += d.imp;
+      hp += '<div class="row"><div class="grow"><b>' + esc(d.nome) + '</b></div><span class="num">' + fmt(d.imp) + '</span><button class="sm" data-del="' + d.id + '">Pagato</button></div>';
+    });
+    $("dTot").textContent = fmt(tot);
+    $("dSub").textContent = "Finanziamenti " + fmt(tot - tp) + ", persone " + fmt(tp);
+    $("fList").innerHTML = h || vuoto("Nessun finanziamento. Aggiungine uno qui sotto.");
+    $("dList").innerHTML = hp || vuoto("Nessun debito con persone.");
+    if (aperto) renderDettaglio();
+  }
+  function nascondiDett(){ aperto = null; $("dMain").style.display = "block"; $("dDet").style.display = "none"; }
+  function apriDett(){ $("dMain").style.display = "none"; $("dDet").style.display = "block"; renderDettaglio(); window.scrollTo(0, 0); }
+  function campo(id, label, val, unit){
+    return '<div class="row"><label for="' + id + '">' + label + '</label><div class="field"><input id="' + id + '" inputmode="decimal" placeholder="0" value="' + (val ? String(val).replace(".", ",") : "") + '"><span>' + unit + '</span></div></div>';
+  }
+  function htmlSum(l, r){
+    var ex = extraInfo(l, r), sp = spRata(l);
+    var h = '<p class="total">' + fmt(r.res) + '</p><p class="when">Debito residuo</p><div class="list">';
+    h += riga("Rata mensile", fmt(r.rata));
+    if (sp > 0) h += riga("Assicurazione e commissioni", fmt(sp)) + riga("<b>Totale a rata</b>", "<b>" + fmt(r2(r.rata + sp)) + "</b>");
+    h += riga("Tasso annuo (TAN)", fn(r.t) + " %");
+    if (ex.taeg !== null) h += riga("TAEG stimato", fn(ex.taeg) + " %");
+    h += riga("Rate pagate", r.pagate + " su " + r.p.length) + riga("Importo finanziato", fmt(l.cap));
+    if (l.pre) h += riga("Preammortamento", l.pre + " mesi, solo interessi");
+    if (l.istr) h += riga("Spese di istruttoria", fmt(l.istr));
+    h += riga("Interessi già pagati", fmt(r.intPag)) + riga("Interessi totali", fmt(r.intTot));
+    if (r.penTot > 0) h += riga("Penali di estinzione", fmt(r.penTot));
+    if ((l.estinz || []).length) h += riga("Interessi risparmiati", fmt(ex.risp));
+    h += riga("<b>Costo totale oltre al capitale</b>", "<b>" + fmt(r.costo) + "</b>") + riga("Ultima rata", r.fine.slice(5, 7) + "/" + r.fine.slice(0, 4)) + '</div>';
+    return h;
+  }
+  function htmlTab(l, r){
+    var conSp = r.p.some(function(x){ return x.sp > 0; }), cs = conSp ? 7 : 6;
+    var h = '<h1 style="margin-top:20px">Piano di ammortamento</h1><div class="tw"><table class="pa"><thead><tr><th>N</th><th>Mese</th><th>Rata</th><th>Capitale</th><th>Interessi</th>' + (conSp ? '<th>Spese</th>' : '') + '<th>Residuo</th></tr></thead><tbody>';
+    r.p.forEach(function(x, i){
+      var cls = i < r.pagate ? "pag" : (i === r.pagate ? "next" : "");
+      h += '<tr class="' + cls + '"><td>' + x.n + '</td><td>' + x.data.slice(5, 7) + '/' + x.data.slice(2, 4) + '</td><td>' + fn(x.rata) + '</td><td>' + fn(x.cap) + '</td><td>' + fn(x.int) + '</td>' + (conSp ? '<td>' + fn(x.sp) + '</td>' : '') + '<td>' + fn(x.res) + '</td></tr>';
+      if (x.extra > 0) h += '<tr class="ext"><td colspan="' + cs + '">Estinzione anticipata di ' + fmt(x.extra) + (x.pen > 0 ? ', penale ' + fmt(x.pen) : '') + '</td></tr>';
+    });
+    h += '</tbody></table></div><p class="when" style="margin-top:8px">Importi in euro. Le righe sbiadite sono le rate già pagate.' + (l.pre ? ' Nei primi ' + l.pre + ' mesi si pagano solo gli interessi.' : '') + '</p>';
+    return h;
+  }
+  function aggiornaDett(l){
+    var r = riepilogo(l);
+    $("dSum").innerHTML = htmlSum(l, r);
+    $("dTab").innerHTML = htmlTab(l, r);
+  }
+  function renderDettaglio(){
+    var l = state.finanz.filter(function(x){ return x.id === aperto; })[0];
+    if (!l) { nascondiDett(); return; }
+    delArm = false;
+    var r = riepilogo(l);
+    var h = '<button class="sm" id="dBack">‹ Debiti</button>';
+    h += '<h1 style="margin-top:12px">' + esc(l.nome) + (l.nome !== l.tipo ? ' (' + esc(l.tipo) + ')' : '') + ', tasso ' + (l.fisso ? 'fisso' : 'variabile') + '</h1>';
+    h += '<div id="dSum">' + htmlSum(l, r) + '</div>';
+    if (!l.fisso) {
+      h += '<h1 style="margin-top:20px">Cambio del tasso</h1><div class="form"><input id="vTasso" inputmode="decimal" placeholder="Nuovo tasso annuo in %"><label class="lab" for="vData">Vale dalla rata di</label><input id="vData" type="date" value="' + oggi() + '"><button class="main" id="vAdd">Applica nuovo tasso</button></div>';
+      var vs = l.vars || [];
+      if (vs.length) { h += '<div class="list">' + vs.map(function(v, i){ return '<div class="row"><div class="grow"><b>Dal ' + v.da.slice(5, 7) + '/' + v.da.slice(0, 4) + '</b></div><span class="num">' + fn(v.tasso) + ' %</span><button class="sm" data-vdel="' + i + '">Togli</button></div>'; }).join("") + '</div>'; }
+      h += '<p class="when" style="margin-top:8px">Quando la banca cambia il tasso, scrivilo qui: la rata viene ricalcolata sul debito rimasto, con la stessa durata.</p>';
+    }
+    h += '<h1 style="margin-top:20px">Estinzione anticipata</h1><div class="form"><input id="eImp" inputmode="decimal" placeholder="Importo in euro (vuoto = estingui tutto)"><label class="lab" for="eData">Insieme alla rata di</label><input id="eData" type="date" value="' + oggi() + '"><input id="ePen" inputmode="decimal" placeholder="Penale in % (facoltativo)"><label class="lab" for="eModo">Dopo un’estinzione parziale</label><select id="eModo"><option value="durata">Riduci la durata</option><option value="rata">Riduci la rata</option></select><button class="main" id="eAdd">Aggiungi estinzione</button></div>';
+    var es = l.estinz || [];
+    if (es.length) { h += '<div class="list">' + es.map(function(x, i){ return '<div class="row"><div class="grow"><b>Rata di ' + x.da.slice(5, 7) + '/' + x.da.slice(0, 4) + '</b><small>' + (x.imp ? fmt(x.imp) + (x.modo === "rata" ? ', riduce la rata' : ', riduce la durata') : 'Estinzione totale') + (x.pen ? ', penale ' + fn(x.pen) + ' %' : '') + '</small></div><button class="sm" data-edel="' + i + '">Togli</button></div>'; }).join("") + '</div>'; }
+    h += '<h1 style="margin-top:20px">Costi e valore del bene</h1><div class="list">' + campo("dBene", "Valore del bene", l.bene, "€") + campo("dIstr", "Spese di istruttoria", l.istr, "€") + campo("dAss", "Assicurazione a rata", l.ass, "€") + campo("dComm", "Commissione incasso rata", l.comm, "€") + campo("dPre", "Preammortamento", l.pre, "mesi") + '</div>';
+    h += '<div id="dTab">' + htmlTab(l, r) + '</div>';
+    h += '<button id="dDel" style="margin-top:4px">Elimina finanziamento</button>';
+    $("dDet").innerHTML = h;
+  }
+  $("fList").addEventListener("click", function(e){
+    var row = e.target.closest("[data-open]"); if (!row) return;
+    aperto = row.getAttribute("data-open"); apriDett();
+  });
+  $("dDet").addEventListener("click", function(e){
+    var t = e.target, l = state.finanz.filter(function(x){ return x.id === aperto; })[0]; if (!l) return;
+    if (t.id === "dBack") { nascondiDett(); refreshAll(); window.scrollTo(0, 0); return; }
+    if (t.id === "vAdd") {
+      if (!$("vTasso").value.trim()) { $("vTasso").focus(); return; }
+      if (!$("vData").value) { $("vData").focus(); return; }
+      l.vars = l.vars || []; l.vars.push({ da: $("vData").value.slice(0, 7), tasso: parse($("vTasso").value) });
+      l.vars.sort(cmpDa); save(); refreshAll(); return;
+    }
+    if (t.id === "eAdd") {
+      if (!$("eData").value) { $("eData").focus(); return; }
+      l.estinz = l.estinz || [];
+      l.estinz.push({ da: $("eData").value.slice(0, 7), imp: Math.max(0, parse($("eImp").value)), pen: Math.max(0, parse($("ePen").value)), modo: $("eModo").value });
+      l.estinz.sort(cmpDa); save(); refreshAll(); return;
+    }
+    var vd = t.getAttribute("data-vdel");
+    if (vd !== null) { l.vars.splice(+vd, 1); save(); refreshAll(); return; }
+    var ed = t.getAttribute("data-edel");
+    if (ed !== null) { l.estinz.splice(+ed, 1); save(); refreshAll(); return; }
+    if (t.id === "dDel") {
+      if (!delArm) { delArm = true; t.textContent = "Tocca ancora per eliminare"; return; }
+      state.finanz = state.finanz.filter(function(x){ return x.id !== aperto; });
+      nascondiDett(); save(); refreshAll();
+    }
+  });
+  var CAMPI = { dBene: "bene", dIstr: "istr", dAss: "ass", dComm: "comm", dPre: "pre" };
+  $("dDet").addEventListener("change", function(e){
+    var f = CAMPI[e.target.id]; if (!f) return;
+    var l = state.finanz.filter(function(x){ return x.id === aperto; })[0]; if (!l) return;
+    var v = Math.max(0, parse(e.target.value));
+    if (f === "pre") v = Math.min(600, Math.round(v));
+    l[f] = v; save(); aggiornaDett(l); renderPatrimonio();
+  });
+  $("fAdd").addEventListener("click", function(){
+    var cap = parse($("fCap").value), mesi = Math.round(parse($("fMesi").value)), dt = $("fData").value;
+    if (!cap) { $("fCap").focus(); return; }
+    if (!mesi || mesi < 1 || mesi > 600) { $("fMesi").focus(); return; }
+    if (!dt) { $("fData").focus(); return; }
+    var tipo = $("fTipo").value.trim() || "Finanziamento";
+    state.finanz.push({
+      id: uid(), tipo: tipo, nome: $("fNome").value.trim() || tipo, cap: cap, tasso: parse($("fTasso").value), fisso: $("fFisso").value === "1",
+      mesi: mesi, inizio: dt, bene: parse($("fBene").value), istr: Math.max(0, parse($("fIstr").value)), ass: Math.max(0, parse($("fAss").value)),
+      comm: Math.max(0, parse($("fComm").value)), pre: Math.max(0, Math.min(600, Math.round(parse($("fPre").value)))), vars: [], estinz: []
+    });
+    ["fTipo", "fNome", "fCap", "fTasso", "fMesi", "fData", "fBene", "fIstr", "fAss", "fComm", "fPre"].forEach(function(id){ $(id).value = ""; });
+    $("fNew").open = false; save(); refreshAll();
+  });
+  wireDel("dList", "debiti");
+  $("dAdd").addEventListener("click", function(){
+    var n = $("dNome").value.trim(), v = parse($("dImp").value);
+    if (!n) { $("dNome").focus(); return; } if (!v) { $("dImp").focus(); return; }
+    state.debiti.push({ id: uid(), nome: n, imp: v }); $("dNome").value = ""; $("dImp").value = ""; save(); refreshAll();
+  });
+
+  function renderPatrimonio(){
+    var liq = 0, cr = 0, beni = 0, fin = 0, per = 0;
+    state.conti.forEach(function(c){ liq += Number(state.saldi[c] || 0); });
+    state.crediti.forEach(function(c){ cr += c.imp; });
+    state.finanz.forEach(function(l){ beni += l.bene || 0; fin += riepilogo(l).res; });
+    state.debiti.forEach(function(d){ per += d.imp; });
+    var att = liq + cr + beni, pas = fin + per;
+    $("pnTot").textContent = fmt(att - pas);
+    $("pnSub").textContent = "Quello che ho meno quello che devo.";
+    $("pnAtt").innerHTML = riga("Soldi sui conti", fmt(liq)) + riga("Crediti", fmt(cr)) + riga("Valore dei beni", fmt(beni)) + riga("<b>Totale</b>", "<b>" + fmt(att) + "</b>");
+    $("pnPas").innerHTML = riga("Finanziamenti e mutui", fmt(fin)) + riga("Debiti con persone", fmt(per)) + riga("<b>Totale</b>", "<b>" + fmt(pas) + "</b>");
+  }
+
+  load(); ensure(); build(); render(); initTabs(); refreshAll();
+})();
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+}
+</script>
+</body>
+</html>
