@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Le mie finanze</title>
-<meta name="theme-color" content="#f1f4f1">
+<meta name="theme-color" content="#f6f2ea">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Finanze">
@@ -15,18 +15,18 @@
 <style>
 :root{
   box-sizing:border-box;
-  --bg:#f1f4f1; --card:#ffffff; --ink:#14211c; --muted:#66756e; --line:#d6ddd9; --accent:#1f6f5b; --accent-ink:#ffffff;
+  --bg:#f6f2ea; --card:#ffffff; --ink:#231c12; --muted:#76694f; --line:#e2d8c5; --accent:#a6650f; --accent-ink:#ffffff; --over:#b3261e;
   padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
-    --bg:#101715; --card:#18221f; --ink:#e8efec; --muted:#93a39b; --line:#2b3934; --accent:#5cc4a6; --accent-ink:#0c1513;
+    --bg:#17130d; --card:#221c13; --ink:#f1e9da; --muted:#b3a68f; --line:#3a3125; --accent:#e0a840; --accent-ink:#1a1206; --over:#f0786d;
     color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --bg:#101715; --card:#18221f; --ink:#e8efec; --muted:#93a39b; --line:#2b3934; --accent:#5cc4a6; --accent-ink:#0c1513;
+  --bg:#17130d; --card:#221c13; --ink:#f1e9da; --muted:#b3a68f; --line:#3a3125; --accent:#e0a840; --accent-ink:#1a1206; --over:#f0786d;
   color-scheme:dark;
 }
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -67,7 +67,7 @@ button.sm{padding:4px 10px;min-height:32px;font-size:14px}
 .line{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent)}
-.bar i.over{background:#c2410c}
+.bar i.over{background:var(--over)}
 .chart{margin:0 0 16px}
 .chart svg{width:100%;height:auto;display:block;max-width:360px;margin:0 auto}
 .leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-top:10px}
@@ -80,12 +80,12 @@ button.sm{padding:4px 10px;min-height:32px;font-size:14px}
 .pa th:first-child,.pa td:first-child{text-align:left}
 .pa th{font-weight:600;color:var(--muted)}
 .pa tr.pag td{color:var(--muted);opacity:.65}
-.pa tr.next td{font-weight:700;background:rgba(31,138,112,.16)}
+.pa tr.next td{font-weight:700;background:rgba(166,101,15,.16)}
 .pa tr:last-child td{border-bottom:0}
 details.nuovo{margin:12px 0 0}
 details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:pointer}
 .row[data-open]{cursor:pointer}
-.pa tr.ext td{text-align:left;color:var(--accent);font-weight:600;background:rgba(31,138,112,.08)}
+.pa tr.ext td{text-align:left;color:var(--accent);font-weight:600;background:rgba(166,101,15,.1)}
 </style>
 </head>
 <body>
@@ -133,7 +133,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
 
 <div class="view" id="v-spese" style="display:none">
   <h1>Nuova spesa</h1>
-  <div class="form"><input id="sImp" inputmode="decimal" placeholder="Importo in euro"><label class="lab" for="sCat">Categoria</label><select id="sCat"></select><label class="lab" for="sConto">Pagato con</label><select id="sConto"></select><input id="sNota" placeholder="Nota (facoltativa)" autocomplete="off"><button class="main" id="sAdd">Aggiungi spesa</button></div>
+  <div class="form"><input id="sImp" inputmode="decimal" placeholder="Importo in euro"><select id="sCat" aria-label="Categoria"></select><label class="lab" for="sConto">Pagato con</label><select id="sConto"></select><input id="sNota" placeholder="Nota (facoltativa)" autocomplete="off"><button class="main" id="sAdd">Aggiungi spesa</button></div>
   <h1>Spese di questo mese</h1>
   <div class="list" id="sList"></div>
 </div>
@@ -273,7 +273,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
   function ensure(){
     state.crediti = state.crediti || []; state.prestiti = state.prestiti || []; state.spese = state.spese || [];
     state.finanz = state.finanz || []; state.debiti = state.debiti || [];
-    if (!state.categorie) state.categorie = [{n:"Spesa",l:0},{n:"Trasporti",l:0},{n:"Svago",l:0},{n:"Altro",l:0}];
+    if (!state.categorie) state.categorie = [];
     if (!state.conti) state.conti = CONTI0.slice();
   }
   function vuoto(t){ return '<div class="row"><span class="empty">' + t + '</span></div>'; }
@@ -298,8 +298,9 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
   }
   function renderSpese(){
     var sel = $("sCat"), cur = sel.value, m = oggi().slice(0, 7), h = "";
-    sel.innerHTML = state.categorie.map(function(c){ return "<option>" + esc(c.n) + "</option>"; }).join("");
+    sel.innerHTML = '<option value="">' + (state.categorie.length ? 'Scegli la categoria' : 'Nessuna categoria: creala nel Budget') + '</option>' + state.categorie.map(function(c){ return '<option value="' + esc(c.n) + '">' + esc(c.n) + '</option>'; }).join("");
     if (cur) sel.value = cur;
+    
     var sc = $("sConto"), cc = sc.value;
     sc.innerHTML = state.conti.map(function(c){ return "<option>" + esc(c) + "</option>"; }).join("");
     sc.value = cc || (state.conti.indexOf("Revolut") > -1 ? "Revolut" : state.conti[0]);
@@ -317,7 +318,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
         '<div class="bar"><i class="' + (c.l > 0 && sp > c.l ? "over" : "") + '" style="width:' + pct + '%"></i></div>' +
         '<div class="line"><div class="field"><span>Limite</span><input data-lim="' + i + '" inputmode="decimal" placeholder="0,00" value="' + (c.l ? String(c.l).replace(".", ",") : "") + '"><span>€</span></div><button class="sm" data-cat="' + i + '">Togli</button></div></div>';
     });
-    $("bList").innerHTML = h || vuoto("Nessuna categoria. Aggiungine una qui sotto.");
+    $("bList").innerHTML = h || vuoto("Nessuna categoria. Creane una qui sotto.");
     renderTorta(spent, tot);
     $("bTit").textContent ="Budget di " + new Date().toLocaleString("it-IT", { month: "long" });
     $("bTot").textContent = fmt(tot);
@@ -338,11 +339,11 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
     state.prestiti.push({ id: uid(), nome: n, cosa: c }); $("pNome").value = ""; $("pCosa").value = ""; save(); refreshAll();
   });
   $("sAdd").addEventListener("click", function(){
-    var v = parse($("sImp").value), cat = $("sCat").value;
-    if (!v) { $("sImp").focus(); return; } if (!cat) return;
+    var v = parse($("sImp").value), cat = $("sCat").value.trim();
+    if (!v) { $("sImp").focus(); return; } if (!cat) { $("sCat").focus(); return; }
     var conto = $("sConto").value;
     state.spese.push({ id: uid(), imp: v, cat: cat, nota: $("sNota").value.trim(), d: oggi(), conto: conto });
-    if (conto) { state.saldi[conto] = r2((state.saldi[conto] || 0) - v); state.aggiornato = new Date().toISOString(); } $("sImp").value = ""; $("sNota").value = ""; save(); refreshAll();
+    if (conto) { state.saldi[conto] = r2((state.saldi[conto] || 0) - v); state.aggiornato = new Date().toISOString(); } $("sImp").value = ""; $("sNota").value = ""; $("sCat").value = ""; save(); refreshAll();
   });
   $("bAdd").addEventListener("click", function(){
     var n = $("bNome").value.trim();
@@ -373,7 +374,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
   }
 
   function r2(x){ return Math.round(x * 100) / 100; }
-  var COL = ["#1f8a70", "#3b6fd4", "#d49a1a", "#c2456b", "#7a5cc2", "#6b7a74", "#0e9fb5", "#a8742a"];
+  var COL = ["#b9770e", "#3b6fd4", "#2f8f6b", "#c2456b", "#7a5cc2", "#0e9fb5", "#6b7a74", "#8f4a2a"];
   function mesiUltimi(n, off){ var o = [], d = new Date(); for (var i = n - 1; i >= 0; i--){ var x = new Date(d.getFullYear(), d.getMonth() - i - (off || 0), 1); o.push(x.getFullYear() + "-" + ("0" + (x.getMonth() + 1)).slice(-2)); } return o; }
   function nomeMese(k, lungo){ var x = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1); return x.toLocaleString("it-IT", lungo ? { month: "long", year: "numeric" } : { month: "short" }); }
   function tuttiCat(){ var l = state.categorie.map(function(c){ return c.n; }); state.spese.forEach(function(s){ if (l.indexOf(s.cat) < 0) l.push(s.cat); }); return l; }
