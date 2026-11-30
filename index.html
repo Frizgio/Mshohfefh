@@ -91,6 +91,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
 .dueinfo{display:block;font-size:13px;color:var(--muted)}
 .dueinfo.late{color:var(--over);font-weight:600}
 .row.col .btns{margin-top:4px}
+.row select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 8px;max-width:58%;min-height:36px}
 .pa tr.ext td{text-align:left;color:var(--accent);font-weight:600;background:rgba(166,101,15,.1)}
 </style>
 </head>
@@ -154,9 +155,12 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
 </div>
 <div class="view" id="v-debiti" style="display:none">
   <div id="dMain">
+    <p class="msg" id="rOk" role="status" style="margin:0 0 10px;min-height:0"></p>
+    <div id="rDue"></div>
     <h1>Totale dei miei debiti</h1><p class="total" id="dTot">0,00 €</p><p class="when" id="dSub"></p>
     <h1>Finanziamenti e mutui</h1>
     <div class="list" id="fList"></div>
+    <p class="when" id="rHint" style="margin:8px 0 0"></p>
     <details class="nuovo" id="fNew"><summary>Aggiungi finanziamento o mutuo</summary>
       <div class="form">
         <input id="fTipo" list="tipiFin" placeholder="Tipo (scrivi quello che vuoi, es. Mutuo casa)" autocomplete="off"><datalist id="tipiFin"><option value="Mutuo casa"><option value="Finanziamento auto"><option value="Prestito personale"></datalist>
@@ -442,7 +446,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
   function initTabs(){
     VISTE.forEach(function(v){
       var b = document.createElement("button"); b.id = "t-" + v; b.textContent = NOMI[v];
-      b.addEventListener("click", function(){ if (v === "debiti") nascondiDett(); $("abOk").textContent = ""; $("sOk").textContent = ""; refreshAll(); mostra(v); });
+      b.addEventListener("click", function(){ if (v === "debiti") nascondiDett(); $("abOk").textContent = ""; $("sOk").textContent = ""; $("rOk").textContent = ""; refreshAll(); mostra(v); });
       $("tabs").appendChild(b);
     });
     mostra("spese");
@@ -598,6 +602,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
     $("dSub").textContent = "Finanziamenti " + fmt(tot - tp) + ", persone " + fmt(tp);
     $("fList").innerHTML = h || vuoto("Nessun finanziamento. Aggiungine uno qui sotto.");
     $("dList").innerHTML = hp || vuoto("Nessun debito con persone.");
+    renderRate();
     if (aperto) renderDettaglio();
   }
   function nascondiDett(){ aperto = null; $("dMain").style.display = "block"; $("dDet").style.display = "none"; }
@@ -655,6 +660,10 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
     var es = l.estinz || [];
     if (es.length) { h += '<div class="list">' + es.map(function(x, i){ return '<div class="row"><div class="grow"><b>Rata di ' + x.da.slice(5, 7) + '/' + x.da.slice(0, 4) + '</b><small>' + (x.imp ? fmt(x.imp) + (x.modo === "rata" ? ', riduce la rata' : ', riduce la durata') : 'Estinzione totale') + (x.pen ? ', penale ' + fn(x.pen) + ' %' : '') + '</small></div><button class="sm" data-edel="' + i + '">Togli</button></div>'; }).join("") + '</div>'; }
     h += '<h1 style="margin-top:20px">Costi e valore del bene</h1><div class="list">' + campo("dBene", "Valore del bene", l.bene, "€") + campo("dIstr", "Spese di istruttoria", l.istr, "€") + campo("dAss", "Assicurazione a rata", l.ass, "€") + campo("dComm", "Commissione incasso rata", l.comm, "€") + campo("dPre", "Preammortamento", l.pre, "mesi") + '</div>';
+    var optCat = '<option value="">Nessuna (niente promemoria)</option>' + state.categorie.map(function(c){ return '<option value="' + esc(c.n) + '"' + (c.n === l.cat ? ' selected' : '') + '>' + esc(c.n) + '</option>'; }).join("");
+    var cDef = l.conto || contoDefault();
+    var optConto = state.conti.map(function(c){ return '<option value="' + esc(c) + '"' + (c === cDef ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join("");
+    h += '<h1 style="margin-top:20px">Promemoria della rata</h1><div class="list"><div class="row"><label for="dCat">Categoria della spesa</label><select id="dCat">' + optCat + '</select></div><div class="row"><label for="dConto">Pagata con</label><select id="dConto">' + optConto + '</select></div></div><p class="when" id="dRem" style="margin:8px 0 0">' + testoRem(l, r.p) + '</p><p class="msg" id="dMsg" role="status" style="margin:4px 0 0;min-height:0"></p>';
     h += '<div id="dTab">' + htmlTab(l, r) + '</div>';
     h += '<button id="dDel" style="margin-top:4px">Elimina finanziamento</button>';
     $("dDet").innerHTML = h;
@@ -690,6 +699,15 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
   });
   var CAMPI = { dBene: "bene", dIstr: "istr", dAss: "ass", dComm: "comm", dPre: "pre" };
   $("dDet").addEventListener("change", function(e){
+    if (e.target.id === "dCat" || e.target.id === "dConto") {
+      var l0 = state.finanz.filter(function(x){ return x.id === aperto; })[0]; if (!l0) return;
+      if (e.target.id === "dCat") {
+        l0.cat = e.target.value;
+        if (l0.cat) { if (l0.prox == null) l0.prox = rateIniziali(l0); if (!l0.conto) l0.conto = $("dConto").value || contoDefault(); }
+        else l0.prox = null;
+      } else { l0.conto = e.target.value; }
+      l0.rinvio = ""; save(); renderRate(); $("dRem").textContent = testoRem(l0, piano(l0)); return;
+    }
     var f = CAMPI[e.target.id]; if (!f) return;
     var l = state.finanz.filter(function(x){ return x.id === aperto; })[0]; if (!l) return;
     var v = Math.max(0, parse(e.target.value));
@@ -729,6 +747,70 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
     $("pnAtt").innerHTML = riga("Soldi sui conti", fmt(liq)) + riga("Crediti", fmt(cr)) + riga("Valore dei beni", fmt(beni)) + riga("<b>Totale</b>", "<b>" + fmt(att) + "</b>");
     $("pnPas").innerHTML = riga("Finanziamenti e mutui", fmt(fin)) + riga("Debiti con persone", fmt(per)) + riga("<b>Totale</b>", "<b>" + fmt(pas) + "</b>");
   }
+
+  /* Rate dei finanziamenti: "prox" è la posizione (0, 1, 2...) della prossima rata da confermare. */
+  function rateIniziali(l){
+    var mm = oggi().slice(0, 7), p = piano(l), k = 0;
+    while (k < p.length && p[k].data.slice(0, 7) < mm) k++;
+    return k;
+  }
+  function testoRem(l, p){
+    if (l.cat && !state.categorie.some(function(c){ return c.n === l.cat; })) return "La categoria scelta non c'è più nel Budget: scegline un'altra per continuare ad avere il promemoria.";
+    if (l.cat && l.prox != null) {
+      var row = p[l.prox];
+      return row ? "Promemoria attivo. Prossima rata da confermare: la numero " + (l.prox + 1) + ", del " + dataIt(row.data) + "." : "Promemoria attivo. Non ci sono altre rate da confermare.";
+    }
+    return "Scegli la categoria per avere in alto il promemoria della rata. Ogni conferma crea la spesa e scala il saldo del conto.";
+  }
+  function rataDovuta(l){
+    if (!l.cat || l.prox == null) return null;
+    var p = piano(l), row = p[l.prox]; if (!row) return null;
+    if (row.data.slice(0, 7) > oggi().slice(0, 7)) return null;
+    return { k: l.prox, row: row, tot: p.length };
+  }
+  function quandoTesto(g){
+    return g === 0 ? "oggi" : g === 1 ? "domani" : g > 1 ? "tra " + g + " giorni" : g === -1 ? "in ritardo di 1 giorno" : "in ritardo di " + (-g) + " giorni";
+  }
+  function rataRiga(d){
+    var g = giorniA(d.row.data);
+    return '<div class="row col"><div class="line"><b class="grow">' + esc(d.l.nome) + '</b><span class="num">' + fmt(d.imp) + '</span></div>' +
+      '<small class="dueinfo' + (g < 0 ? ' late' : '') + '">Rata ' + (d.k + 1) + ' di ' + d.tot + ', da pagare il ' + dataIt(d.row.data) + ', ' + quandoTesto(g) + '</small>' +
+      '<div class="btns"><button class="main sm" data-rpaid="' + d.l.id + '">Sì, pagata</button><button class="sm" data-rlater="' + d.l.id + '">Non ancora</button></div></div>';
+  }
+  function renderRate(){
+    var oggiS = oggi(), due = [], tot = 0;
+    state.finanz.forEach(function(l){
+      var d = rataDovuta(l); if (!d || l.rinvio === oggiS) return;
+      d.l = l; d.imp = r2(d.row.rata + (d.row.sp || 0)); due.push(d); tot += d.imp;
+    });
+    due.sort(function(a, b){ return a.row.data < b.row.data ? -1 : (a.row.data > b.row.data ? 1 : 0); });
+    $("rDue").innerHTML = due.length ? '<h1 style="margin-top:0">Rate da pagare questo mese</h1><div class="list">' + due.map(rataRiga).join("") + '</div><p class="when" style="margin:8px 0 20px">Totale da pagare: ' + fmt(r2(tot)) + '. Se confermi il pagamento, la spesa va nelle Spese e il saldo del conto scende.</p>' : "";
+    $("rHint").textContent = state.finanz.some(function(l){ return !l.cat; }) ? "Per avere il promemoria della rata, apri il finanziamento e scegli la categoria della spesa." : "";
+    var tb = $("t-debiti"); if (tb) tb.textContent = "Debiti" + (due.length ? " (" + due.length + ")" : "");
+  }
+  /* "Sì, pagata": crea la spesa (rata + assicurazione e commissioni), scala il saldo e passa alla rata dopo. */
+  function rataPaga(id){
+    var l = state.finanz.filter(function(x){ return x.id === id; })[0]; if (!l) return;
+    var d = rataDovuta(l); if (!d) return;
+    if (!state.categorie.some(function(c){ return c.n === l.cat; })) {
+      aperto = id; apriDett(); $("dMsg").textContent = "Scegli di nuovo la categoria della spesa: quella di prima non c'è più nel Budget."; return;
+    }
+    var cto = state.conti.indexOf(l.conto) > -1 ? l.conto : contoDefault(), imp = r2(d.row.rata + (d.row.sp || 0));
+    state.spese.push({ id: uid(), imp: imp, cat: l.cat, nota: l.nome, d: oggi(), conto: cto });
+    state.saldi[cto] = r2((state.saldi[cto] || 0) - imp); state.aggiornato = new Date().toISOString();
+    l.prox = d.k + 1; l.rinvio = "";
+    var succ = piano(l)[l.prox];
+    $("rOk").textContent = "Spesa aggiunta: " + l.nome + ", rata " + (d.k + 1) + " di " + d.tot + ", " + fmt(imp) + " da " + cto + ". " + (succ ? "Prossima rata: " + dataIt(succ.data) + "." : "Era l'ultima rata.");
+    save(); refreshAll();
+  }
+  $("rDue").addEventListener("click", function(e){
+    var p = e.target.getAttribute("data-rpaid"), q = e.target.getAttribute("data-rlater");
+    if (p) { rataPaga(p); return; }
+    if (q) {
+      var f = state.finanz.filter(function(x){ return x.id === q; })[0]; if (!f) return;
+      f.rinvio = oggi(); $("rOk").textContent = "Va bene, ti richiedo " + f.nome + " domani."; save(); refreshAll();
+    }
+  });
 
   /* Abbonamenti: ogni importo viene riportato a un costo medio al mese. */
   var UNITA = { g: ["giorno", "giorni", 365 / 12], s: ["settimana", "settimane", 52 / 12], m: ["mese", "mesi", 1], a: ["anno", "anni", 1 / 12] };
