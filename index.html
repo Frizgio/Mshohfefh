@@ -85,6 +85,7 @@ button.sm{padding:4px 10px;min-height:32px;font-size:14px}
 details.nuovo{margin:12px 0 0}
 details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:pointer}
 .row[data-open]{cursor:pointer}
+.row.ended{opacity:.6}
 .pa tr.ext td{text-align:left;color:var(--accent);font-weight:600;background:rgba(166,101,15,.1)}
 </style>
 </head>
@@ -168,6 +169,23 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
     <div class="list" id="dList"></div>
   </div>
   <div id="dDet" style="display:none"></div>
+</div>
+
+<div class="view" id="v-abbonamenti" style="display:none">
+  <h1>Quanto spendo in abbonamenti</h1><p class="total" id="abTot">0,00 €</p><p class="when" id="abSub"></p>
+  <div class="list" id="abList"></div>
+  <details class="nuovo" id="abNew"><summary>Aggiungi abbonamento</summary>
+    <div class="form">
+      <input id="abNome" placeholder="Nome (es. Netflix)" autocomplete="off">
+      <input id="abImp" inputmode="decimal" placeholder="Costo di ogni pagamento in euro">
+      <label class="lab" for="abN">Ogni quanto si paga</label>
+      <div class="line"><span>Ogni</span><input id="abN" inputmode="numeric" value="1" style="width:80px;text-align:center"><select id="abU" aria-label="Unità di tempo" style="flex:1"><option value="g">giorni</option><option value="s">settimane</option><option value="m" selected>mesi</option><option value="a">anni</option></select></div>
+      <label class="lab" for="abFine">Data di fine (lascia vuoto se non scade)</label>
+      <input id="abFine" type="date">
+      <button class="main" id="abAdd">Aggiungi abbonamento</button>
+    </div>
+  </details>
+  <div id="abEnd"></div>
 </div>
 
 <div class="view" id="v-patrimonio" style="display:none">
@@ -258,7 +276,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
       var s = JSON.parse(box.value);
       if (!s || typeof s.saldi !== "object") throw new Error("x");
       state = s; state.aggiornato = s.aggiornato || null;
-      save(); ensure(); build(); render(); refreshAll();
+      ensure(); save(); build(); render(); refreshAll();
       box.style.display = "none"; applyRow.style.display = "none";
       msg.textContent = "Backup ripristinato.";
     } catch (e) {
@@ -272,7 +290,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
   function oggi(){ var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
   function ensure(){
     state.crediti = state.crediti || []; state.prestiti = state.prestiti || []; state.spese = state.spese || [];
-    state.finanz = state.finanz || []; state.debiti = state.debiti || [];
+    state.finanz = state.finanz || []; state.debiti = state.debiti || []; state.abb = state.abb || []; abbMigra();
     if (!state.categorie) state.categorie = [];
     if (!state.conti) state.conti = CONTI0.slice();
   }
@@ -324,7 +342,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
     $("bTot").textContent = fmt(tot);
     $("bSub").textContent = lim > 0 ? (tot <= lim ? "speso su " + fmt(lim) + " di limiti. Ti restano " + fmt(lim - tot) + "." : "Hai superato i limiti di " + fmt(tot - lim) + ".") : "Imposta un limite per ogni categoria.";
   }
-  function refreshAll(){ build(); render(); renderCrediti(); renderPrestiti(); renderSpese(); renderBudget(); renderAndamento(); renderDebiti(); renderPatrimonio(); }
+  function refreshAll(){ build(); render(); renderCrediti(); renderPrestiti(); renderSpese(); renderBudget(); renderAndamento(); renderDebiti(); renderPatrimonio(); renderAbbonamenti(); }
   window.refreshAll = refreshAll;
 
   wireDel("cList", "crediti"); wireDel("pList", "prestiti"); wireDel("sList", "spese");
@@ -359,7 +377,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
     state.categorie.splice(i, 1); save(); refreshAll();
   });
 
-  var VISTE = ["spese", "saldi", "budget", "andamento", "crediti", "prestiti", "debiti", "patrimonio"], NOMI = { spese: "Spese", saldi: "Saldi", budget: "Budget", andamento: "Andamento", crediti: "Crediti", prestiti: "Prestiti", debiti: "Debiti", patrimonio: "Patrimonio" };
+  var VISTE = ["spese", "saldi", "budget", "andamento", "abbonamenti", "crediti", "prestiti", "debiti", "patrimonio"], NOMI = { spese: "Spese", saldi: "Saldi", budget: "Budget", andamento: "Andamento", abbonamenti: "Abbonamenti", crediti: "Crediti", prestiti: "Prestiti", debiti: "Debiti", patrimonio: "Patrimonio" };
   function mostra(v){
     VISTE.forEach(function(x){ $("v-" + x).style.display = x === v ? "block" : "none"; $("t-" + x).setAttribute("aria-current", x === v ? "page" : "false"); });
     window.scrollTo(0, 0);
@@ -654,6 +672,45 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
     $("pnAtt").innerHTML = riga("Soldi sui conti", fmt(liq)) + riga("Crediti", fmt(cr)) + riga("Valore dei beni", fmt(beni)) + riga("<b>Totale</b>", "<b>" + fmt(att) + "</b>");
     $("pnPas").innerHTML = riga("Finanziamenti e mutui", fmt(fin)) + riga("Debiti con persone", fmt(per)) + riga("<b>Totale</b>", "<b>" + fmt(pas) + "</b>");
   }
+
+  /* Abbonamenti: ogni importo viene riportato a un costo medio al mese. */
+  var UNITA = { g: ["giorno", "giorni", 365 / 12], s: ["settimana", "settimane", 52 / 12], m: ["mese", "mesi", 1], a: ["anno", "anni", 1 / 12] };
+  var VECCHIE = { sett: [1, "s"], mese: [1, "m"], bim: [2, "m"], trim: [3, "m"], sem: [6, "m"], anno: [1, "a"] };
+  function abbMigra(){
+    state.abb.forEach(function(a){
+      if (a.freq) { var v = VECCHIE[a.freq] || [1, "m"]; a.n = v[0]; a.u = v[1]; delete a.freq; }
+      if (!(a.n >= 1) || !UNITA[a.u]) { a.n = 1; a.u = "m"; }
+    });
+  }
+  function abbFreq(a){ var u = UNITA[a.u]; return a.n === 1 ? "Ogni " + u[0] : "Ogni " + a.n + " " + u[1]; }
+  function abbMese(a){ return a.imp * UNITA[a.u][2] / a.n; }
+  function abbScaduto(a){ return !!a.fine && a.fine < oggi(); }
+  function dataIt(d){ return d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4); }
+  function abbRiga(a){
+    var sc = abbScaduto(a);
+    return '<div class="row' + (sc ? ' ended' : '') + '"><div class="grow"><b>' + esc(a.nome) + '</b><small>' + abbFreq(a) + ', ' + (a.fine ? (sc ? 'scaduto il ' : 'fino al ') + dataIt(a.fine) : 'senza scadenza') + '</small></div>' +
+      '<div style="text-align:right"><span class="num">' + fmt(a.imp) + '</span>' + (a.u === "m" && a.n === 1 ? '' : '<small style="display:block;color:var(--muted);font-size:13px">' + fmt(r2(abbMese(a))) + ' al mese</small>') + '</div>' +
+      '<button class="sm" data-del="' + a.id + '">Togli</button></div>';
+  }
+  function renderAbbonamenti(){
+    var att = state.abb.filter(function(a){ return !abbScaduto(a); }).sort(function(a, b){ return abbMese(b) - abbMese(a); });
+    var sca = state.abb.filter(abbScaduto).sort(function(a, b){ return a.fine < b.fine ? 1 : -1; });
+    var mese = 0; att.forEach(function(a){ mese += abbMese(a); });
+    $("abTot").textContent = fmt(r2(mese)) + " al mese";
+    $("abSub").textContent = att.length ? "Ogni anno: " + fmt(r2(mese * 12)) + ". Abbonamenti attivi: " + att.length + "." : "";
+    $("abList").innerHTML = att.map(abbRiga).join("") || vuoto("Nessun abbonamento attivo. Aggiungine uno qui sotto.");
+    $("abEnd").innerHTML = sca.length ? '<h1 style="margin-top:20px">Scaduti</h1><div class="list">' + sca.map(abbRiga).join("") + '</div><p class="when" style="margin-top:8px">Gli abbonamenti scaduti non sono contati nei totali.</p>' : "";
+    if (!state.abb.length) $("abNew").open = true;
+  }
+  wireDel("abList", "abb"); wireDel("abEnd", "abb");
+  $("abAdd").addEventListener("click", function(){
+    var n = $("abNome").value.trim(), v = parse($("abImp").value);
+    if (!n) { $("abNome").focus(); return; } if (!(v > 0)) { $("abImp").focus(); return; }
+    var per = Math.round(parse($("abN").value)); if (!(per >= 1 && per <= 999)) { $("abN").focus(); return; }
+    state.abb.push({ id: uid(), nome: n, imp: v, n: per, u: $("abU").value, fine: $("abFine").value || "" });
+    $("abNome").value = ""; $("abImp").value = ""; $("abFine").value = ""; $("abN").value = "1"; $("abU").value = "m";
+    $("abNew").open = false; save(); refreshAll();
+  });
 
   load(); ensure(); build(); render(); initTabs(); refreshAll();
 })();

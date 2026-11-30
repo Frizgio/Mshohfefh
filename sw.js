@@ -1,6 +1,6 @@
 /* Fa funzionare l'app senza internet: salva i file sul telefono.
    La versione cambia da sola a ogni aggiornamento dell'app. */
-var CACHE = "finanze-20261104-1536";
+var CACHE = "finanze-20261130-1123";
 var FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", function (e) {
