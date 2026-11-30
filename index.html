@@ -86,6 +86,8 @@ details.nuovo{margin:12px 0 0}
 details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:pointer}
 .row[data-open]{cursor:pointer}
 .row.ended{opacity:.6}
+.row[data-edit]{cursor:pointer}
+.row.sel{background:rgba(166,101,15,.14)}
 .pa tr.ext td{text-align:left;color:var(--accent);font-weight:600;background:rgba(166,101,15,.1)}
 </style>
 </head>
@@ -134,7 +136,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
 
 <div class="view" id="v-spese" style="display:none">
   <h1>Nuova spesa</h1>
-  <div class="form"><input id="sImp" inputmode="decimal" placeholder="Importo in euro"><select id="sCat" aria-label="Categoria"></select><label class="lab" for="sConto">Pagato con</label><select id="sConto"></select><input id="sNota" placeholder="Nota (facoltativa)" autocomplete="off"><button class="main" id="sAdd">Aggiungi spesa</button></div>
+  <div class="form"><input id="sImp" inputmode="decimal" placeholder="Importo in euro"><select id="sCat" aria-label="Categoria"></select><label class="lab" for="sConto">Pagato con</label><select id="sConto"></select><input id="sNota" list="notaList" placeholder="Nota (facoltativa)" autocomplete="off"><datalist id="notaList"></datalist><button class="main" id="sAdd">Aggiungi spesa</button></div>
   <h1>Spese di questo mese</h1>
   <div class="list" id="sList"></div>
 </div>
@@ -174,7 +176,8 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
 <div class="view" id="v-abbonamenti" style="display:none">
   <h1>Quanto spendo in abbonamenti</h1><p class="total" id="abTot">0,00 €</p><p class="when" id="abSub"></p>
   <div class="list" id="abList"></div>
-  <details class="nuovo" id="abNew"><summary>Aggiungi abbonamento</summary>
+  <p class="when" id="abHint" style="margin:8px 0 0"></p>
+  <details class="nuovo" id="abNew"><summary id="abSum">Aggiungi abbonamento</summary>
     <div class="form">
       <input id="abNome" placeholder="Nome (es. Netflix)" autocomplete="off">
       <input id="abImp" inputmode="decimal" placeholder="Costo di ogni pagamento in euro">
@@ -183,9 +186,11 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
       <label class="lab" for="abFine">Data di fine (lascia vuoto se non scade)</label>
       <input id="abFine" type="date">
       <button class="main" id="abAdd">Aggiungi abbonamento</button>
+      <button id="abCancel" style="display:none">Annulla</button>
     </div>
   </details>
   <div id="abEnd"></div>
+  <div id="abRecap"></div>
 </div>
 
 <div class="view" id="v-patrimonio" style="display:none">
@@ -342,7 +347,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
     $("bTot").textContent = fmt(tot);
     $("bSub").textContent = lim > 0 ? (tot <= lim ? "speso su " + fmt(lim) + " di limiti. Ti restano " + fmt(lim - tot) + "." : "Hai superato i limiti di " + fmt(tot - lim) + ".") : "Imposta un limite per ogni categoria.";
   }
-  function refreshAll(){ build(); render(); renderCrediti(); renderPrestiti(); renderSpese(); renderBudget(); renderAndamento(); renderDebiti(); renderPatrimonio(); renderAbbonamenti(); }
+  function refreshAll(){ build(); render(); renderCrediti(); renderPrestiti(); renderSpese(); renderBudget(); renderAndamento(); renderDebiti(); renderPatrimonio(); renderAbbonamenti(); renderNote(); }
   window.refreshAll = refreshAll;
 
   wireDel("cList", "crediti"); wireDel("pList", "prestiti"); wireDel("sList", "spese");
@@ -682,17 +687,19 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
       if (!(a.n >= 1) || !UNITA[a.u]) { a.n = 1; a.u = "m"; }
     });
   }
+  var abbEdit = null;
   function abbFreq(a){ var u = UNITA[a.u]; return a.n === 1 ? "Ogni " + u[0] : "Ogni " + a.n + " " + u[1]; }
   function abbMese(a){ return a.imp * UNITA[a.u][2] / a.n; }
   function abbScaduto(a){ return !!a.fine && a.fine < oggi(); }
   function dataIt(d){ return d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4); }
   function abbRiga(a){
     var sc = abbScaduto(a);
-    return '<div class="row' + (sc ? ' ended' : '') + '"><div class="grow"><b>' + esc(a.nome) + '</b><small>' + abbFreq(a) + ', ' + (a.fine ? (sc ? 'scaduto il ' : 'fino al ') + dataIt(a.fine) : 'senza scadenza') + '</small></div>' +
+    return '<div class="row' + (sc ? ' ended' : '') + (a.id === abbEdit ? ' sel' : '') + '" data-edit="' + a.id + '"><div class="grow"><b>' + esc(a.nome) + '</b><small>' + abbFreq(a) + ', ' + (a.fine ? (sc ? 'scaduto il ' : 'fino al ') + dataIt(a.fine) : 'senza scadenza') + '</small></div>' +
       '<div style="text-align:right"><span class="num">' + fmt(a.imp) + '</span>' + (a.u === "m" && a.n === 1 ? '' : '<small style="display:block;color:var(--muted);font-size:13px">' + fmt(r2(abbMese(a))) + ' al mese</small>') + '</div>' +
       '<button class="sm" data-del="' + a.id + '">Togli</button></div>';
   }
   function renderAbbonamenti(){
+    if (abbEdit && !state.abb.some(function(a){ return a.id === abbEdit; })) abbChiudi();
     var att = state.abb.filter(function(a){ return !abbScaduto(a); }).sort(function(a, b){ return abbMese(b) - abbMese(a); });
     var sca = state.abb.filter(abbScaduto).sort(function(a, b){ return a.fine < b.fine ? 1 : -1; });
     var mese = 0; att.forEach(function(a){ mese += abbMese(a); });
@@ -700,16 +707,54 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
     $("abSub").textContent = att.length ? "Ogni anno: " + fmt(r2(mese * 12)) + ". Abbonamenti attivi: " + att.length + "." : "";
     $("abList").innerHTML = att.map(abbRiga).join("") || vuoto("Nessun abbonamento attivo. Aggiungine uno qui sotto.");
     $("abEnd").innerHTML = sca.length ? '<h1 style="margin-top:20px">Scaduti</h1><div class="list">' + sca.map(abbRiga).join("") + '</div><p class="when" style="margin-top:8px">Gli abbonamenti scaduti non sono contati nei totali.</p>' : "";
+    $("abHint").textContent = state.abb.length ? "Tocca un abbonamento per modificarlo." : "";
+    $("abRecap").innerHTML = att.length ? '<h1 style="margin-top:24px">Riepilogo</h1><div class="list">' + riga("Abbonamenti attivi", att.length) + riga("<b>Totale al mese</b>", "<b>" + fmt(r2(mese)) + "</b>") + riga("<b>Totale all'anno</b>", "<b>" + fmt(r2(mese * 12)) + "</b>") + '</div>' : "";
     if (!state.abb.length) $("abNew").open = true;
+  }
+  function abbChiudi(){
+    abbEdit = null;
+    $("abNome").value = ""; $("abImp").value = ""; $("abFine").value = ""; $("abN").value = "1"; $("abU").value = "m";
+    $("abSum").textContent = "Aggiungi abbonamento"; $("abAdd").textContent = "Aggiungi abbonamento"; $("abCancel").style.display = "none";
+    $("abNew").open = false;
+  }
+  function abbApri(id){
+    var a = state.abb.filter(function(x){ return x.id === id; })[0]; if (!a) return;
+    abbEdit = id;
+    $("abNome").value = a.nome; $("abImp").value = String(a.imp).replace(".", ","); $("abN").value = String(a.n); $("abU").value = a.u; $("abFine").value = a.fine || "";
+    $("abSum").textContent = "Modifica abbonamento"; $("abAdd").textContent = "Salva modifiche"; $("abCancel").style.display = "";
+    $("abNew").open = true; renderAbbonamenti();
+    if ($("abNew").scrollIntoView) $("abNew").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function abbTocca(e){
+    if (e.target.getAttribute("data-del") !== null) return;
+    var r = e.target.closest("[data-edit]"); if (r) abbApri(r.getAttribute("data-edit"));
+  }
+  $("abList").addEventListener("click", abbTocca); $("abEnd").addEventListener("click", abbTocca);
+  $("abCancel").addEventListener("click", function(){ abbChiudi(); renderAbbonamenti(); });
+
+  /* Suggerimenti per il campo della spesa: i nomi già usati, i più frequenti per primi. */
+  function renderNote(){
+    var m = {};
+    state.spese.forEach(function(x, i){
+      var k = (x.nota || "").trim(); if (!k) return;
+      var key = k.toLowerCase(); if (!m[key]) m[key] = { c: 0 };
+      m[key].c++; m[key].n = k; m[key].i = i;
+    });
+    var arr = Object.keys(m).map(function(k){ return m[k]; }).sort(function(a, b){ return b.c - a.c || b.i - a.i; }).slice(0, 200);
+    $("notaList").innerHTML = arr.map(function(x){ return '<option value="' + esc(x.n) + '">'; }).join("");
   }
   wireDel("abList", "abb"); wireDel("abEnd", "abb");
   $("abAdd").addEventListener("click", function(){
     var n = $("abNome").value.trim(), v = parse($("abImp").value);
     if (!n) { $("abNome").focus(); return; } if (!(v > 0)) { $("abImp").focus(); return; }
     var per = Math.round(parse($("abN").value)); if (!(per >= 1 && per <= 999)) { $("abN").focus(); return; }
+    if (abbEdit) {
+      var ab = state.abb.filter(function(x){ return x.id === abbEdit; })[0];
+      if (ab) { ab.nome = n; ab.imp = v; ab.n = per; ab.u = $("abU").value; ab.fine = $("abFine").value || ""; }
+      abbChiudi(); save(); refreshAll(); return;
+    }
     state.abb.push({ id: uid(), nome: n, imp: v, n: per, u: $("abU").value, fine: $("abFine").value || "" });
-    $("abNome").value = ""; $("abImp").value = ""; $("abFine").value = ""; $("abN").value = "1"; $("abU").value = "m";
-    $("abNew").open = false; save(); refreshAll();
+    abbChiudi(); save(); refreshAll();
   });
 
   load(); ensure(); build(); render(); initTabs(); refreshAll();
