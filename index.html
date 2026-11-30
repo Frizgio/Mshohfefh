@@ -88,6 +88,9 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
 .row.ended{opacity:.6}
 .row[data-edit]{cursor:pointer}
 .row.sel{background:rgba(166,101,15,.14)}
+.dueinfo{display:block;font-size:13px;color:var(--muted)}
+.dueinfo.late{color:var(--over);font-weight:600}
+.row.col .btns{margin-top:4px}
 .pa tr.ext td{text-align:left;color:var(--accent);font-weight:600;background:rgba(166,101,15,.1)}
 </style>
 </head>
@@ -174,6 +177,8 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
 </div>
 
 <div class="view" id="v-abbonamenti" style="display:none">
+  <p class="msg" id="abOk" role="status" style="margin:0 0 10px;min-height:0"></p>
+  <div id="abDue"></div>
   <h1>Quanto spendo in abbonamenti</h1><p class="total" id="abTot">0,00 €</p><p class="when" id="abSub"></p>
   <div class="list" id="abList"></div>
   <p class="when" id="abHint" style="margin:8px 0 0"></p>
@@ -185,6 +190,14 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
       <div class="line"><span>Ogni</span><input id="abN" inputmode="numeric" value="1" style="width:80px;text-align:center"><select id="abU" aria-label="Unità di tempo" style="flex:1"><option value="g">giorni</option><option value="s">settimane</option><option value="m" selected>mesi</option><option value="a">anni</option></select></div>
       <label class="lab" for="abFine">Data di fine (lascia vuoto se non scade)</label>
       <input id="abFine" type="date">
+      <h1 style="margin:10px 0 0">Promemoria di pagamento (facoltativo)</h1>
+      <label class="lab" for="abNext">Data del prossimo pagamento</label>
+      <input id="abNext" type="date">
+      <label class="lab" for="abCat">Categoria della spesa (serve se metti la data)</label>
+      <select id="abCat"></select>
+      <label class="lab" for="abConto">Pagato con</label>
+      <select id="abConto"></select>
+      <p class="msg" id="abMsg" role="status" style="margin:0;min-height:0"></p>
       <button class="main" id="abAdd">Aggiungi abbonamento</button>
       <button id="abCancel" style="display:none">Annulla</button>
     </div>
@@ -390,7 +403,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
   function initTabs(){
     VISTE.forEach(function(v){
       var b = document.createElement("button"); b.id = "t-" + v; b.textContent = NOMI[v];
-      b.addEventListener("click", function(){ if (v === "debiti") nascondiDett(); refreshAll(); mostra(v); });
+      b.addEventListener("click", function(){ if (v === "debiti") nascondiDett(); $("abOk").textContent = ""; refreshAll(); mostra(v); });
       $("tabs").appendChild(b);
     });
     mostra("spese");
@@ -692,14 +705,43 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
   function abbMese(a){ return a.imp * UNITA[a.u][2] / a.n; }
   function abbScaduto(a){ return !!a.fine && a.fine < oggi(); }
   function dataIt(d){ return d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4); }
+  function addGiorni(d, k){
+    var x = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + k));
+    return x.getUTCFullYear() + "-" + ("0" + (x.getUTCMonth() + 1)).slice(-2) + "-" + ("0" + x.getUTCDate()).slice(-2);
+  }
+  /* Data del pagamento dopo quella indicata. Per mesi e anni si ricorda il giorno originale (es. 31), così non si "scivola" dopo febbraio. */
+  function abbAvanza(a){
+    if (a.u === "g") return addGiorni(a.next, a.n);
+    if (a.u === "s") return addGiorni(a.next, 7 * a.n);
+    var base = a.next.slice(0, 8) + ("0" + (a.ancora || +a.next.slice(8, 10))).slice(-2);
+    return addMesi(base, (a.u === "a" ? 12 : 1) * a.n);
+  }
+  function giorniA(d){
+    var t = oggi();
+    return Math.round((Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10))) / 86400000);
+  }
+  function abbDueRiga(a){
+    var g = giorniA(a.next), late = g < 0;
+    var quando = g === 0 ? "oggi" : g === 1 ? "domani" : g > 1 ? "tra " + g + " giorni" : g === -1 ? "in ritardo di 1 giorno" : "in ritardo di " + (-g) + " giorni";
+    return '<div class="row col"><div class="line"><b class="grow">' + esc(a.nome) + '</b><span class="num">' + fmt(a.imp) + '</span></div>' +
+      '<small class="dueinfo' + (late ? ' late' : '') + '">Da pagare il ' + dataIt(a.next) + ', ' + quando + '</small>' +
+      '<div class="btns"><button class="main sm" data-paid="' + a.id + '">Sì, pagato</button><button class="sm" data-later="' + a.id + '">Non ancora</button></div></div>';
+  }
   function abbRiga(a){
-    var sc = abbScaduto(a);
-    return '<div class="row' + (sc ? ' ended' : '') + (a.id === abbEdit ? ' sel' : '') + '" data-edit="' + a.id + '"><div class="grow"><b>' + esc(a.nome) + '</b><small>' + abbFreq(a) + ', ' + (a.fine ? (sc ? 'scaduto il ' : 'fino al ') + dataIt(a.fine) : 'senza scadenza') + '</small></div>' +
+    var sc = abbScaduto(a), nx = (a.next && (!a.fine || a.next <= a.fine)) ? a.next : "";
+    return '<div class="row' + (sc ? ' ended' : '') + (a.id === abbEdit ? ' sel' : '') + '" data-edit="' + a.id + '"><div class="grow"><b>' + esc(a.nome) + '</b><small>' + abbFreq(a) + ', ' + (a.fine ? (sc ? 'scaduto il ' : 'fino al ') + dataIt(a.fine) : 'senza scadenza') + '</small>' + (nx ? '<small>Prossimo pagamento: ' + dataIt(nx) + '</small>' : '') + '</div>' +
       '<div style="text-align:right"><span class="num">' + fmt(a.imp) + '</span>' + (a.u === "m" && a.n === 1 ? '' : '<small style="display:block;color:var(--muted);font-size:13px">' + fmt(r2(abbMese(a))) + ' al mese</small>') + '</div>' +
       '<button class="sm" data-del="' + a.id + '">Togli</button></div>';
   }
   function renderAbbonamenti(){
+    abbOpzioni();
     if (abbEdit && !state.abb.some(function(a){ return a.id === abbEdit; })) abbChiudi();
+    var oggiS = oggi(), mm = oggiS.slice(0, 7);
+    var due = state.abb.filter(function(a){ return a.next && a.next.slice(0, 7) <= mm && (!a.fine || a.next <= a.fine) && a.rinvio !== oggiS; })
+      .sort(function(x, y){ return x.next < y.next ? -1 : (x.next > y.next ? 1 : 0); });
+    var tdue = 0; due.forEach(function(a){ tdue += a.imp; });
+    $("abDue").innerHTML = due.length ? '<h1 style="margin-top:0">Da pagare questo mese</h1><div class="list">' + due.map(abbDueRiga).join("") + '</div><p class="when" style="margin:8px 0 20px">Totale da pagare: ' + fmt(r2(tdue)) + '. Se confermi il pagamento, la spesa va nelle Spese e il saldo del conto scende.</p>' : "";
+    var tb = $("t-abbonamenti"); if (tb) tb.textContent = "Abbonamenti" + (due.length ? " (" + due.length + ")" : "");
     var att = state.abb.filter(function(a){ return !abbScaduto(a); }).sort(function(a, b){ return abbMese(b) - abbMese(a); });
     var sca = state.abb.filter(abbScaduto).sort(function(a, b){ return a.fine < b.fine ? 1 : -1; });
     var mese = 0; att.forEach(function(a){ mese += abbMese(a); });
@@ -714,6 +756,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
   function abbChiudi(){
     abbEdit = null;
     $("abNome").value = ""; $("abImp").value = ""; $("abFine").value = ""; $("abN").value = "1"; $("abU").value = "m";
+    $("abNext").value = ""; $("abCat").value = ""; $("abConto").value = contoDefault(); $("abMsg").textContent = "";
     $("abSum").textContent = "Aggiungi abbonamento"; $("abAdd").textContent = "Aggiungi abbonamento"; $("abCancel").style.display = "none";
     $("abNew").open = false;
   }
@@ -721,6 +764,9 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
     var a = state.abb.filter(function(x){ return x.id === id; })[0]; if (!a) return;
     abbEdit = id;
     $("abNome").value = a.nome; $("abImp").value = String(a.imp).replace(".", ","); $("abN").value = String(a.n); $("abU").value = a.u; $("abFine").value = a.fine || "";
+    $("abNext").value = a.next || ""; $("abMsg").textContent = "";
+    $("abCat").value = a.cat || ""; if ($("abCat").value !== (a.cat || "")) $("abCat").value = "";
+    $("abConto").value = (a.conto && state.conti.indexOf(a.conto) > -1) ? a.conto : contoDefault();
     $("abSum").textContent = "Modifica abbonamento"; $("abAdd").textContent = "Salva modifiche"; $("abCancel").style.display = "";
     $("abNew").open = true; renderAbbonamenti();
     if ($("abNew").scrollIntoView) $("abNew").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -731,6 +777,37 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
   }
   $("abList").addEventListener("click", abbTocca); $("abEnd").addEventListener("click", abbTocca);
   $("abCancel").addEventListener("click", function(){ abbChiudi(); renderAbbonamenti(); });
+
+  function contoDefault(){ return state.conti.indexOf("Revolut") > -1 ? "Revolut" : state.conti[0]; }
+  function abbOpzioni(){
+    var c = $("abCat"), cv = c.value;
+    c.innerHTML = '<option value="">Nessuna</option>' + state.categorie.map(function(x){ return '<option value="' + esc(x.n) + '">' + esc(x.n) + '</option>'; }).join("");
+    c.value = cv; if (c.value !== cv) c.value = "";
+    var o = $("abConto"), ov = o.value;
+    o.innerHTML = state.conti.map(function(x){ return '<option value="' + esc(x) + '">' + esc(x) + '</option>'; }).join("");
+    o.value = ov; if (!o.value) o.value = contoDefault();
+  }
+  /* "Sì, pagato": crea la spesa, scala il saldo del conto e sposta la data al pagamento successivo. */
+  function abbPaga(id){
+    var a = state.abb.filter(function(x){ return x.id === id; })[0]; if (!a || !a.next) return;
+    if (!a.cat || !state.categorie.some(function(c){ return c.n === a.cat; })) {
+      abbApri(id); $("abMsg").textContent = "Scegli la categoria della spesa e salva, poi conferma il pagamento."; return;
+    }
+    var cto = state.conti.indexOf(a.conto) > -1 ? a.conto : contoDefault();
+    state.spese.push({ id: uid(), imp: a.imp, cat: a.cat, nota: a.nome, d: oggi(), conto: cto });
+    state.saldi[cto] = r2((state.saldi[cto] || 0) - a.imp); state.aggiornato = new Date().toISOString();
+    a.next = abbAvanza(a); a.rinvio = "";
+    $("abOk").textContent = "Spesa aggiunta: " + a.nome + ", " + fmt(a.imp) + " da " + cto + ". " + ((a.fine && a.next > a.fine) ? "Era l'ultimo pagamento prima della data di fine." : "Prossimo pagamento: " + dataIt(a.next) + ".");
+    save(); refreshAll();
+  }
+  $("abDue").addEventListener("click", function(e){
+    var p = e.target.getAttribute("data-paid"), l = e.target.getAttribute("data-later");
+    if (p) { abbPaga(p); return; }
+    if (l) {
+      var a = state.abb.filter(function(x){ return x.id === l; })[0]; if (!a) return;
+      a.rinvio = oggi(); $("abOk").textContent = "Va bene, ti richiedo " + a.nome + " domani."; save(); refreshAll();
+    }
+  });
 
   /* Suggerimenti per il campo della spesa: i nomi già usati, i più frequenti per primi. */
   function renderNote(){
@@ -748,12 +825,16 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
     var n = $("abNome").value.trim(), v = parse($("abImp").value);
     if (!n) { $("abNome").focus(); return; } if (!(v > 0)) { $("abImp").focus(); return; }
     var per = Math.round(parse($("abN").value)); if (!(per >= 1 && per <= 999)) { $("abN").focus(); return; }
+    var nx = $("abNext").value, cat = $("abCat").value, cto = $("abConto").value || contoDefault();
+    if (nx && !cat) { $("abMsg").textContent = state.categorie.length ? "Per il promemoria scegli la categoria della spesa." : "Per il promemoria serve una categoria: creane una nel Budget."; $("abCat").focus(); return; }
+    $("abMsg").textContent = "";
+    var campi = { nome: n, imp: v, n: per, u: $("abU").value, fine: $("abFine").value || "", next: nx, ancora: nx ? +nx.slice(8, 10) : 0, cat: cat, conto: cto };
     if (abbEdit) {
       var ab = state.abb.filter(function(x){ return x.id === abbEdit; })[0];
-      if (ab) { ab.nome = n; ab.imp = v; ab.n = per; ab.u = $("abU").value; ab.fine = $("abFine").value || ""; }
+      if (ab) { Object.assign(ab, campi); ab.rinvio = ""; }
       abbChiudi(); save(); refreshAll(); return;
     }
-    state.abb.push({ id: uid(), nome: n, imp: v, n: per, u: $("abU").value, fine: $("abFine").value || "" });
+    state.abb.push(Object.assign({ id: uid() }, campi));
     abbChiudi(); save(); refreshAll();
   });
 
