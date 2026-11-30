@@ -138,10 +138,12 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
 </div>
 
 <div class="view" id="v-spese" style="display:none">
-  <h1>Nuova spesa</h1>
-  <div class="form"><input id="sImp" inputmode="decimal" placeholder="Importo in euro"><select id="sCat" aria-label="Categoria"></select><label class="lab" for="sConto">Pagato con</label><select id="sConto"></select><input id="sNota" list="notaList" placeholder="Nota (facoltativa)" autocomplete="off"><datalist id="notaList"></datalist><button class="main" id="sAdd">Aggiungi spesa</button></div>
+  <p class="msg" id="sOk" role="status" style="margin:0 0 10px;min-height:0"></p>
+  <h1 id="sTit">Nuova spesa</h1>
+  <div class="form"><input id="sImp" inputmode="decimal" placeholder="Importo in euro"><select id="sCat" aria-label="Categoria"></select><label class="lab" for="sConto">Pagato con</label><select id="sConto"></select><input id="sNota" list="notaList" placeholder="Nota (facoltativa)" autocomplete="off"><datalist id="notaList"></datalist><label class="lab" for="sData">Data (se vuota, oggi)</label><input id="sData" type="date"><button class="main" id="sAdd">Aggiungi spesa</button><button id="sCancel" style="display:none">Annulla</button></div>
   <h1>Spese di questo mese</h1>
   <div class="list" id="sList"></div>
+  <p class="when" id="sHint" style="margin:8px 0 0"></p>
 </div>
 <div class="view" id="v-andamento" style="display:none">
   <h1>Spese mese per mese</h1>
@@ -332,17 +334,21 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
     state.prestiti.forEach(function(p){ h += '<div class="row"><div class="grow"><b>' + esc(p.cosa) + '</b><small>a ' + esc(p.nome) + '</small></div><button class="sm" data-del="' + p.id + '">Restituito</button></div>'; });
     $("pList").innerHTML = h || vuoto("Nessun prestito. Aggiungi cosa hai prestato e a chi.");
   }
+  var sEdit = null;
   function renderSpese(){
+    if (sEdit && !state.spese.some(function(x){ return x.id === sEdit; })) sReset();
     var sel = $("sCat"), cur = sel.value, m = oggi().slice(0, 7), h = "";
     sel.innerHTML = '<option value="">' + (state.categorie.length ? 'Scegli la categoria' : 'Nessuna categoria: creala nel Budget') + '</option>' + state.categorie.map(function(c){ return '<option value="' + esc(c.n) + '">' + esc(c.n) + '</option>'; }).join("");
     if (cur) sel.value = cur;
     
     var sc = $("sConto"), cc = sc.value;
-    sc.innerHTML = state.conti.map(function(c){ return "<option>" + esc(c) + "</option>"; }).join("");
-    sc.value = cc || (state.conti.indexOf("Revolut") > -1 ? "Revolut" : state.conti[0]);
+    var vecchia = sEdit ? state.spese.filter(function(x){ return x.id === sEdit; })[0] : null, senzaConto = !!vecchia && !vecchia.conto;
+    sc.innerHTML = (senzaConto ? '<option value="">Nessun conto (saldi invariati)</option>' : '') + state.conti.map(function(c){ return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join("");
+    sc.value = senzaConto ? cc : (cc || (state.conti.indexOf("Revolut") > -1 ? "Revolut" : state.conti[0]));
     state.spese.filter(function(s){ return s.d.slice(0, 7) === m; }).sort(function(a, b){ return a.d < b.d ? 1 : -1; }).forEach(function(s){
-      h += '<div class="row"><div class="grow"><b>' + esc(s.nota || s.cat) + '</b><small>' + esc(s.cat) + ', ' + s.d.slice(8, 10) + '/' + s.d.slice(5, 7) + (s.conto ? ', ' + esc(s.conto) : '') + '</small></div><span class="num">' + fmt(s.imp) + '</span><button class="sm" data-del="' + s.id + '">Elimina</button></div>';
+      h += '<div class="row' + (s.id === sEdit ? ' sel' : '') + '" data-edit="' + s.id + '"><div class="grow"><b>' + esc(s.nota || s.cat) + '</b><small>' + esc(s.cat) + ', ' + s.d.slice(8, 10) + '/' + s.d.slice(5, 7) + (s.conto ? ', ' + esc(s.conto) : '') + '</small></div><span class="num">' + fmt(s.imp) + '</span><button class="sm" data-del="' + s.id + '">Elimina</button></div>';
     });
+    $("sHint").textContent = h ? "Tocca una spesa per modificarla." : "";
     $("sList").innerHTML = h || vuoto("Nessuna spesa questo mese.");
   }
   function renderBudget(){
@@ -377,10 +383,43 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
   $("sAdd").addEventListener("click", function(){
     var v = parse($("sImp").value), cat = $("sCat").value.trim();
     if (!v) { $("sImp").focus(); return; } if (!cat) { $("sCat").focus(); return; }
-    var conto = $("sConto").value;
-    state.spese.push({ id: uid(), imp: v, cat: cat, nota: $("sNota").value.trim(), d: oggi(), conto: conto });
-    if (conto) { state.saldi[conto] = r2((state.saldi[conto] || 0) - v); state.aggiornato = new Date().toISOString(); } $("sImp").value = ""; $("sNota").value = ""; $("sCat").value = ""; save(); refreshAll();
+    var conto = $("sConto").value, data = $("sData").value || oggi();
+    if (sEdit) {
+      var a = state.spese.filter(function(x){ return x.id === sEdit; })[0];
+      if (a) {
+        if (a.conto) state.saldi[a.conto] = r2((state.saldi[a.conto] || 0) + a.imp);
+        if (conto) state.saldi[conto] = r2((state.saldi[conto] || 0) - v);
+        state.aggiornato = new Date().toISOString();
+        a.imp = v; a.cat = cat; a.conto = conto; a.nota = $("sNota").value.trim(); a.d = data;
+        $("sOk").textContent = "Spesa modificata." + (data.slice(0, 7) !== oggi().slice(0, 7) ? " Ora è di " + nomeMese(data.slice(0, 7), true) + ", quindi non compare più in questo elenco." : "");
+      }
+      sReset(); save(); refreshAll(); return;
+    }
+    state.spese.push({ id: uid(), imp: v, cat: cat, nota: $("sNota").value.trim(), d: data, conto: conto });
+    if (conto) { state.saldi[conto] = r2((state.saldi[conto] || 0) - v); state.aggiornato = new Date().toISOString(); } $("sImp").value = ""; $("sNota").value = ""; $("sCat").value = ""; $("sData").value = ""; $("sOk").textContent = ""; save(); refreshAll();
   });
+  function sReset(){
+    sEdit = null;
+    $("sImp").value = ""; $("sNota").value = ""; $("sCat").value = ""; $("sData").value = "";
+    $("sTit").textContent = "Nuova spesa"; $("sAdd").textContent = "Aggiungi spesa"; $("sCancel").style.display = "none";
+  }
+  function sChiudi(){ sReset(); $("sOk").textContent = ""; renderSpese(); $("sConto").value = contoDefault(); }
+  function sApri(id){
+    var a = state.spese.filter(function(x){ return x.id === id; })[0]; if (!a) return;
+    sEdit = id; renderSpese();
+    $("sImp").value = String(a.imp).replace(".", ",");
+    $("sCat").value = a.cat;
+    if ($("sCat").value !== a.cat) { $("sCat").value = ""; $("sOk").textContent = "La categoria di questa spesa non è più nel Budget: scegline una."; } else { $("sOk").textContent = ""; }
+    $("sConto").value = a.conto || "";
+    $("sNota").value = a.nota || ""; $("sData").value = a.d;
+    $("sTit").textContent = "Modifica spesa"; $("sAdd").textContent = "Salva modifiche"; $("sCancel").style.display = "";
+    if ($("sTit").scrollIntoView) $("sTit").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  $("sList").addEventListener("click", function(e){
+    if (e.target.getAttribute("data-del") !== null) return;
+    var r = e.target.closest("[data-edit]"); if (r) sApri(r.getAttribute("data-edit"));
+  });
+  $("sCancel").addEventListener("click", sChiudi);
   $("bAdd").addEventListener("click", function(){
     var n = $("bNome").value.trim();
     if (!n) { $("bNome").focus(); return; }
@@ -403,7 +442,7 @@ details.nuovo summary{font-weight:600;color:var(--accent);padding:10px 0;cursor:
   function initTabs(){
     VISTE.forEach(function(v){
       var b = document.createElement("button"); b.id = "t-" + v; b.textContent = NOMI[v];
-      b.addEventListener("click", function(){ if (v === "debiti") nascondiDett(); $("abOk").textContent = ""; refreshAll(); mostra(v); });
+      b.addEventListener("click", function(){ if (v === "debiti") nascondiDett(); $("abOk").textContent = ""; $("sOk").textContent = ""; refreshAll(); mostra(v); });
       $("tabs").appendChild(b);
     });
     mostra("spese");
